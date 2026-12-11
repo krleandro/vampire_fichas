@@ -46,6 +46,55 @@ local DAMAGE_TYPE_LABEL = {
     none       = "Sem Dano",
 }
 
+function CombatManeuvers.resolveAmmoCost(maneuverId, currentAmmo, maxAmmo)
+    local cur = safeNonNegInt(currentAmmo, 0)
+    local cap = safeNonNegInt(maxAmmo, 0)
+    local mid = tostring(maneuverId or "")
+
+    if mid == "full_auto" then
+        local req = (cap > 0) and math.max(2, math.ceil(cap / 2)) or 10
+        if cur < req then
+            return {
+                ok = false,
+                required = req,
+                spent = 0,
+                remaining = cur,
+                error = string.format(
+                    "Munição insuficiente para Rajada Completa (possui %d/%d, requer ao menos metade do pente = %d; V20, p. 277).",
+                    cur, cap, req
+                ),
+            }
+        end
+        return { ok = true, required = req, spent = cur, remaining = 0, error = nil }
+    end
+
+    local cost = 0
+    if mid == "three_round_burst" then
+        cost = 3
+    elseif mid == "double_tap" then
+        cost = 2
+    elseif mid == "single_shot" or mid == "weapon_strike" then
+        cost = 1
+    end
+
+    if cost <= 0 then
+        return { ok = true, required = 0, spent = 0, remaining = cur, error = nil }
+    end
+    if cur < cost then
+        return {
+            ok = false,
+            required = cost,
+            spent = 0,
+            remaining = cur,
+            error = string.format(
+                "Munição insuficiente no carregador (%d/%d; a manobra exige %d disparo(s) — clique em Recarregar).",
+                cur, cap, cost
+            ),
+        }
+    end
+    return { ok = true, required = cost, spent = cost, remaining = cur - cost, error = nil }
+end
+
 function CombatManeuvers.computeSplitPool(ownPool, totalNormalActions, actionNumber, lowestBasePool, isCelerityAction)
     local own = safeInt(ownPool, 0)
     if isTrue(isCelerityAction) then
@@ -233,6 +282,9 @@ function CombatManeuvers.prepareManeuverRoll(ctx)
         end
     end
 
+    local ammoSpent = 0
+    local ammoRemaining = nil
+
     local function buildResult(canRoll, reason, poolBeforeClanDivisor, splitPenalty, consumeCelerity)
         return {
             canRoll               = canRoll,
@@ -256,8 +308,26 @@ function CombatManeuvers.prepareManeuverRoll(ctx)
             baseDamage            = baseDamage,
             extraTargetedDice     = extraTargetedDice,
             damageType            = damageType,
+            ammoSpent             = ammoSpent,
+            ammoRemaining         = ammoRemaining,
             notes                 = notes,
         }
+    end
+
+    if isTrue(ctx.enforceAmmo) and isFirearm and not m.isDefense and weapon ~= nil then
+        local capAmmo = safeNonNegInt(weapon.municao_max, 0)
+        if capAmmo > 0 then
+            local curAmmo = safeNonNegInt(weapon.municao_atual, 0)
+            local amCheck = CombatManeuvers.resolveAmmoCost(m.id, curAmmo, capAmmo)
+            if not amCheck.ok and not storytellerOverride then
+                return buildResult(false, amCheck.error, 0, 0, false)
+            end
+            ammoSpent = amCheck.spent
+            ammoRemaining = amCheck.remaining
+            if ammoSpent > 0 then
+                table.insert(notes, string.format("Munição consumida: -%d (%d/%d restante).", ammoSpent, ammoRemaining, capAmmo))
+            end
+        end
     end
 
     if m.requiresGrapple and not inGrapple and not storytellerOverride then

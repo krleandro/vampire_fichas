@@ -1,6 +1,11 @@
 local MoralityVirtues = require("Data.morality_virtues")
+local Archetypes = require("Data.archetypes_catalog")
 
 local WM = {}
+
+local function isTrue(v)
+    return v == true or v == "true" or v == 1 or v == "1"
+end
 
 local function copyState(s)
     local o = {}
@@ -95,10 +100,96 @@ function WM.prepareDegenerationCheck(state)
     state = state or {}
     local v1 = math.max(0, math.floor(safeNum(state.virtude1_val, 1)))
     local vName = (state.virtude1_tipo == "conviccao") and "Convicção" or "Consciência"
+    local curMor = math.max(1, math.min(10, math.floor(safeNum(state.moralidade_val, 7))))
+    local sinLvl = math.max(1, math.min(10, math.floor(safeNum(state.pecado_nivel_consulta, curMor))))
+    local sinText = MoralityVirtues.getSinForLevel(state.moralidade_tipo or "humanidade", sinLvl)
     return {
         pool = v1,
         difficulty = 8,
         virtueUsed = vName,
+        sinLevel = sinLvl,
+        sinText = sinText,
+    }
+end
+
+function WM.applyDaytimeCap(pool, state)
+    local p = math.floor(safeNum(pool, 0))
+    state = state or {}
+    if not isTrue(state.isVampire) or not isTrue(state.cena_diurna) then
+        return { cappedPool = p, wasCapped = false, note = nil }
+    end
+    if isTrue(state.lightSleeper) or isTrue(state.tem_sono_leve) or isTrue(state.ritual_frescor_tarde) then
+        return { cappedPool = p, wasCapped = false, note = nil }
+    end
+    local morality = math.max(1, math.min(10, math.floor(safeNum(state.moralidade_val, 7))))
+    if p > morality then
+        return {
+            cappedPool = morality,
+            wasCapped = true,
+            note = string.format("☀️ Cena Diurna: parada limitada de %d para %d dado(s) pela Moralidade (V20, p. 303).", p, morality),
+        }
+    end
+    return { cappedPool = p, wasCapped = false, note = nil }
+end
+
+function WM.prepareDaytimeAwakeningCheck(state, crisisDiff)
+    state = state or {}
+    local morality = math.max(1, math.min(10, math.floor(safeNum(state.moralidade_val, 7))))
+    if isTrue(state.lightSleeper) or isTrue(state.tem_sono_leve) or isTrue(state.ritual_frescor_tarde) then
+        return {
+            instantAwake = true,
+            pool = morality,
+            difficulty = 0,
+            notes = { "Despertar diurno imediato sem teste (Sono Leve / Despertar com o Frescor da Tarde; V20, pp. 233, 480)." },
+        }
+    end
+    local baseDiff = math.floor(safeNum(crisisDiff, 8))
+    local notes = {}
+    if isTrue(state.deepSleeper) or isTrue(state.tem_sono_pesado) then
+        baseDiff = baseDiff + 2
+        table.insert(notes, "Defeito Sono Pesado: +2 na dificuldade para despertar durante o dia (V20, p. 480).")
+    end
+    return {
+        instantAwake = false,
+        pool = morality,
+        difficulty = math.max(3, math.min(10, baseDiff)),
+        notes = notes,
+    }
+end
+
+function WM.describeDaytimeAwakeDuration(successes)
+    local s = math.floor(safeNum(successes, 0))
+    if s <= 0 then
+        return "Continua adormecido (0 turnos; falha crítica impede despertar até o anoitecer — V20, p. 303)."
+    end
+    if s >= 5 then
+        return "Desperto e ativo pela cena inteira (5+ sucessos — V20, p. 303)."
+    end
+    return string.format("Desperto por %d turno(s) de ação (V20, p. 303).", s)
+end
+
+function WM.recoverWillpowerByNature(state)
+    state = state or {}
+    local cur = math.max(0, math.floor(safeNum(state.fdv_temp, 0)))
+    local perm = math.max(1, math.floor(safeNum(state.fdv_perm, 5)))
+    if cur >= perm then
+        return {
+            ok = false,
+            newState = copyState(state),
+            error = "Força de Vontade temporária já está no limite permanente.",
+        }
+    end
+    local arch = Archetypes.resolve(state.natureza or "")
+    local aName = arch and arch.name or ((type(state.natureza) == "string" and state.natureza:match("%S")) and state.natureza or "Natureza")
+    local aRegain = arch and arch.regainSummary or "Condição do Arquétipo de Natureza cumprida em cena (V20, p. 267)."
+    local nextSt = copyState(state)
+    nextSt.fdv_temp = math.min(perm, cur + 1)
+    return {
+        ok = true,
+        newState = nextSt,
+        archetypeName = aName,
+        regainSummary = aRegain,
+        error = nil,
     }
 end
 

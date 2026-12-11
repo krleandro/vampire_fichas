@@ -61,10 +61,33 @@ for cid, discs in pairs(expectedClanDisciplines) do
     end
 end
 
--- 2. Trilhas, Estímulos e Modificador de Aura V20 (p. 312)
-assert(#MoralityVirtues.PATHS == 8, "Esperado 8 trilhas em MoralityVirtues.PATHS")
+-- 2. Trilhas (14 oficiais V20 + Hierarquia de Pecados 10..1), Estímulos e Modificador de Aura V20 (pp. 308-341)
+assert(#MoralityVirtues.PATHS == 14, "Esperado 14 trilhas em MoralityVirtues.PATHS")
 assert(MoralityVirtues.PATHS[1].id == "humanidade" and MoralityVirtues.PATHS[1].v1 == "consciencia" and MoralityVirtues.PATHS[1].v2 == "autocontrole")
 assert(MoralityVirtues.PATHS[2].id == "metamorfose" and MoralityVirtues.PATHS[2].v1 == "conviccao" and MoralityVirtues.PATHS[2].v2 == "instinto")
+local requiredNewPaths = {
+    caim               = { v1 = "conviccao",   v2 = "instinto" },
+    cataros            = { v1 = "conviccao",   v2 = "instinto" },
+    coracao_feral      = { v1 = "conviccao",   v2 = "instinto" },
+    acordo_honroso     = { v1 = "consciencia", v2 = "autocontrole" },
+    lilith             = { v1 = "conviccao",   v2 = "instinto" },
+    poder_voz_interior = { v1 = "conviccao",   v2 = "instinto" },
+}
+for pid, expV in pairs(requiredNewPaths) do
+    local pObj = MoralityVirtues.getPath(pid)
+    assert(type(pObj) == "table", "Trilha ausente em MoralityVirtues: " .. pid)
+    assert(pObj.v1 == expV.v1 and pObj.v2 == expV.v2, "Virtudes incorretas em " .. pid)
+end
+for _, pEntry in ipairs(MoralityVirtues.PATHS) do
+    assert(type(pEntry.sins) == "table", "Hierarquia de Pecados ausente em " .. tostring(pEntry.id))
+    for lvl = 1, 10 do
+        assert(type(pEntry.sins[lvl]) == "string" and #pEntry.sins[lvl] > 5, "Pecado nv " .. lvl .. " ausente em " .. pEntry.id)
+        local sinTxt = MoralityVirtues.getSinForLevel(pEntry.id, lvl)
+        assert(sinTxt == pEntry.sins[lvl], "getSinForLevel divergente em " .. pEntry.id .. " nv " .. lvl)
+    end
+end
+local humSin7 = MoralityVirtues.getSinForLevel("humanidade", 7)
+assert(type(humSin7) == "string" and (humSin7:lower():find("roubo") ~= nil or humSin7:lower():find("furto") ~= nil or humSin7:lower():find("dano") ~= nil))
 assert(#MoralityVirtues.FRENZY_STIMULI == 5 and MoralityVirtues.FRENZY_STIMULI[5].diff == 8)
 assert(#MoralityVirtues.ROTSCHRECK_STIMULI == 5 and MoralityVirtues.ROTSCHRECK_STIMULI[5].diff == 9)
 
@@ -230,3 +253,69 @@ assert(type(pMeta) == "table" and pMeta.v1 == "conviccao" and pMeta.v2 == "insti
 local pOssos = MoralityVirtues.getPath("ossos")
 assert(type(pOssos) == "table" and pOssos.v1 == "conviccao" and pOssos.v2 == "autocontrole")
 assert(MoralityVirtues.getPath("trilha_inexistente") == nil)
+
+-- 8. Catálogo oficial de Arquétipos V20 (pp. 88-95) e recuperação de FdV pela Natureza
+local Archetypes = require("Data.archetypes_catalog")
+assert(type(Archetypes.ORDER) == "table" and #Archetypes.ORDER >= 36, "Esperado >= 36 arquétipos oficiais V20")
+local archCount = 0
+for _, aid in ipairs(Archetypes.ORDER) do
+    archCount = archCount + 1
+    local a = Archetypes.ITEMS[aid]
+    assert(type(a) == "table" and a.id == aid, "Arquétipo inválido: " .. tostring(aid))
+    assert(type(a.name) == "string" and #a.name > 0, "Nome ausente em " .. aid)
+    assert(type(a.regainSummary) == "string" and #a.regainSummary > 10, "regainSummary ausente em " .. aid)
+    assert(a.regainSummary:find("V20, p%.") ~= nil, "regainSummary sem página V20 em " .. aid)
+end
+assert(archCount == #Archetypes.ORDER)
+local survById = Archetypes.resolve("survivor")
+assert(type(survById) == "table" and survById.id == "survivor")
+local survByName = Archetypes.resolve("Sobrevivente")
+assert(type(survByName) == "table" and survByName.id == "survivor")
+assert(Archetypes.resolve("Arquétipo Inventado [TESTE_E2E]") == nil)
+
+-- 9. Ações Diurnas (Teto de Dados pela Moralidade, Despertar Diurno, Sono Leve/Pesado, Frescor da Tarde — V20 p. 303)
+local capDay = WM.applyDaytimeCap(9, { isVampire = true, cena_diurna = true, moralidade_val = 5 })
+assert(capDay.cappedPool == 5 and capDay.wasCapped == true and type(capDay.note) == "string")
+
+local capNight = WM.applyDaytimeCap(9, { isVampire = true, cena_diurna = false, moralidade_val = 5 })
+assert(capNight.cappedPool == 9 and capNight.wasCapped == false)
+
+local capLightSleeper = WM.applyDaytimeCap(9, { isVampire = true, cena_diurna = true, moralidade_val = 5, lightSleeper = true })
+assert(capLightSleeper.cappedPool == 9 and capLightSleeper.wasCapped == false, "Sono Leve isenta teto diurno (V20, p. 480)")
+
+local capRitual = WM.applyDaytimeCap(9, { isVampire = true, cena_diurna = true, moralidade_val = 5, ritual_frescor_tarde = true })
+assert(capRitual.cappedPool == 9 and capRitual.wasCapped == false, "Frescor da Tarde isenta teto diurno (V20, p. 233)")
+
+local capMortal = WM.applyDaytimeCap(9, { isVampire = false, cena_diurna = true, moralidade_val = 5 })
+assert(capMortal.cappedPool == 9 and capMortal.wasCapped == false, "Mortal/Carniçal não sofre teto diurno vampírico")
+
+local awkDayNormal = WM.prepareDaytimeAwakeningCheck({ isVampire = true, moralidade_val = 6 }, 8)
+assert(awkDayNormal.instantAwake == false and awkDayNormal.pool == 6 and awkDayNormal.difficulty == 8)
+
+local awkDayDeep = WM.prepareDaytimeAwakeningCheck({ isVampire = true, moralidade_val = 6, deepSleeper = true }, 8)
+assert(awkDayDeep.instantAwake == false and awkDayDeep.pool == 6 and awkDayDeep.difficulty == 10, "Sono Pesado soma +2 na dificuldade de despertar diurno")
+
+local awkDayInstant = WM.prepareDaytimeAwakeningCheck({ isVampire = true, moralidade_val = 6, lightSleeper = true }, 8)
+assert(awkDayInstant.instantAwake == true)
+
+assert(WM.describeDaytimeAwakeDuration(0):find("adormecido") ~= nil)
+assert(WM.describeDaytimeAwakeDuration(3):find("3 turno") ~= nil)
+assert(WM.describeDaytimeAwakeDuration(5):find("cena inteira") ~= nil)
+
+-- 10. Recuperação de +1 FdV Temporária pela Natureza (V20, p. 267)
+local recWP = WM.recoverWillpowerByNature({
+    nome = "[TESTE_E2E] Jack Sobrevivente",
+    natureza = "survivor",
+    fdv_temp = 3,
+    fdv_perm = 6,
+})
+assert(recWP.ok == true and recWP.newState.fdv_temp == 4 and recWP.archetypeName == "Sobrevivente")
+assert(type(recWP.regainSummary) == "string" and recWP.regainSummary:find("V20") ~= nil)
+
+local recMax = WM.recoverWillpowerByNature({
+    nome = "[TESTE_E2E] Jack Cheio",
+    natureza = "survivor",
+    fdv_temp = 6,
+    fdv_perm = 6,
+})
+assert(recMax.ok == false and recMax.newState.fdv_temp == 6)

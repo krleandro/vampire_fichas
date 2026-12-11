@@ -13,6 +13,8 @@ if ROOT not in sys.path:
 from Templates.theme_gothic import (  # noqa: E402
     ABILITIES_BY_COL,
     ALL_BLOOD_MAGIC_PATHS_LIST,
+    ARCHETYPES_OPTIONS,
+    ARMOR_PRESET_OPTIONS,
     ATTRIBUTES_BY_COL,
     BACKGROUNDS_LIST,
     BG_MAIN,
@@ -29,12 +31,14 @@ from Templates.theme_gothic import (  # noqa: E402
     MORALITY_PATHS,
     NECROMANCY_PATHS_LIST,
     RITUALS_LIST,
+    SOCIAL_BONDS_FIELD_DEFAULTS,
     TARGET_LOCATION_OPTIONS,
     TEXT_ALERT,
     TEXT_GOLD,
     TEXT_MAIN,
     TEXT_MUTED,
     THAUMATURGY_PATHS_LIST,
+    WEAPON_PRESET_OPTIONS,
     all_attr_options,
     all_hab_options,
     all_xp_upgradable_field_options,
@@ -56,10 +60,12 @@ from Templates.theme_gothic import (  # noqa: E402
 def build_tab1_creation(clan: dict, accent: str) -> str:
     modo_items = lua_str_list(["Criação Validada (7/5/3)", "Modo Jogo (XP)", "Edição Livre (Narrador)"])
     modo_vals = lua_str_list(["criacao", "jogo", "narrador_livre"])
+    arch_items = lua_str_list([lbl for _, lbl in ARCHETYPES_OPTIONS])
+    arch_vals = lua_str_list([aid for aid, _ in ARCHETYPES_OPTIONS])
     return f"""            <tab name="tabCriacao" title="1. Personagem &amp; Criação">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab1" align="top" height="720">
-                        <rectangle align="top" height="175" color="{BG_PANEL}" strokeColor="{BORDER_VAMP}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
+                    <layout name="layPageTab1" align="top" height="760">
+                        <rectangle align="top" height="212" color="{BG_PANEL}" strokeColor="{BORDER_VAMP}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
                             <label align="top" height="22" text="IDENTIDADE CAINITA — CLÃ {xml_esc(clan['name'].upper())}" fontColor="{accent}" fontSize="13" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colBio1_1" align="left" width="378" margins="{{right=10}}">
@@ -78,11 +84,11 @@ def build_tab1_creation(clan: dict, accent: str) -> str:
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colBio2_1" align="left" width="378" margins="{{right=10}}">
                                     <label align="left" width="72" text="Natureza:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
-                                    <edit align="client" field="natureza" fontColor="{TEXT_MAIN}" fontSize="11"/>
+                                    <comboBox name="cmbNatureza" align="client" field="natureza" items="{arch_items}" values="{arch_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
                                 <layout name="colBio2_2" align="left" width="378" margins="{{right=10}}">
                                     <label align="left" width="72" text="Comport.:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
-                                    <edit align="client" field="comportamento" fontColor="{TEXT_MAIN}" fontSize="11"/>
+                                    <comboBox name="cmbComportamento" align="client" field="comportamento" items="{arch_items}" values="{arch_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
                                 <layout name="colBio2_3" align="client">
                                     <label align="left" width="72" text="Senhor:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
@@ -102,6 +108,12 @@ def build_tab1_creation(clan: dict, accent: str) -> str:
                                     <label align="left" width="78" text="Modo Ficha:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
                                     <comboBox name="cmbModoFicha" align="client" field="modo_ficha" items="{modo_items}" values="{modo_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
+                            </layout>
+                            <layout align="top" height="28" margins="{{top=6}}">
+                                <button name="btnRecuperarFdvNatureza" align="right" width="152" text="+1 FdV (Natureza)" fontSize="10" fontStyle="bold">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.recoverWillpowerByNature(sheet) end</event>
+                                </button>
+                                <label align="client" field="natureza_resumo" fontColor="{TEXT_GOLD}" fontSize="10" horzTextAlign="{assert_align("leading")}" margins="{{right=8}}"/>
                             </layout>
                         </rectangle>
 
@@ -406,9 +418,48 @@ def build_tab4_backgrounds(accent: str, border: str = BORDER_VAMP, is_vampire: b
     )
 
     bg_box_h = 440 if is_vampire else 390
+    boon_w_items = lua_str_list(["Trivial", "Menor", "Maior", "De Sangue", "De Vida"])
+    boon_w_vals = lua_str_list(["trivial", "menor", "maior", "sangue", "vida"])
+    boon_d_items = lua_str_list(["Devo a", "Deve-me"])
+    boon_d_vals = lua_str_list(["devo", "deveme"])
+    boon_s_items = lua_str_list(["Em Aberto", "Quitado", "Quebrado"])
+    boon_s_vals = lua_str_list(["aberto", "quitado", "quebrado"])
+
+    bond_rows = []
+    for i in range(1, 4):
+        bond_rows.append(
+            f"""                            <layout align="top" height="26" margins="{{bottom=2}}">
+                                <edit name="edtLacoRegente{i}" align="left" width="190" field="laco{i}_regente" textPrompt="Regente / Fonte #{i} (ou Ruby)" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=6}}"/>
+                                <label align="left" width="40" text="Goles:" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("trailing")}" margins="{{right=3}}"/>
+                                <edit name="edtLacoGoles{i}" align="left" width="34" field="laco{i}_goles" type="number" fontColor="{TEXT_GOLD}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
+                                <button name="btnLacoGole{i}" align="left" width="66" text="+1 Gole" fontSize="10" fontStyle="bold" margins="{{right=4}}">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.recordBloodBondDrink(sheet, {i}) end</event>
+                                </button>
+                                <button name="btnLacoDecair{i}" align="left" width="68" text="-1 Decair" fontSize="10" margins="{{right=6}}">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.decayBloodBond(sheet, {i}) end</event>
+                                </button>
+                                <edit align="left" width="150" field="laco{i}_nota" textPrompt="Último gole / Notas" fontColor="{TEXT_MUTED}" fontSize="10" margins="{{right=8}}"/>
+                                <label align="client" field="laco{i}_status" fontColor="{TEXT_ALERT}" fontSize="10" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                            </layout>"""
+        )
+
+    boon_rows = []
+    for i in range(1, 5):
+        boon_rows.append(
+            f"""                            <layout align="top" height="26" margins="{{bottom=2}}">
+                                <comboBox name="cmbFavorTipo{i}" align="left" width="108" field="favor{i}_tipo" items="{boon_w_items}" values="{boon_w_vals}" fontColor="{TEXT_GOLD}" fontSize="10" margins="{{right=4}}"/>
+                                <comboBox name="cmbFavorDir{i}" align="left" width="94" field="favor{i}_direcao" items="{boon_d_items}" values="{boon_d_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=6}}"/>
+                                <button name="btnFavorQuitar{i}" align="right" width="118" text="Quitar / Anunciar" fontSize="10">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.toggleBoonSettled(sheet, {i}) end</event>
+                                </button>
+                                <comboBox name="cmbFavorStatus{i}" align="right" width="106" field="favor{i}_status" items="{boon_s_items}" values="{boon_s_vals}" fontColor="{TEXT_MUTED}" fontSize="10" margins="{{left=6, right=6}}"/>
+                                <edit name="edtFavorAlvo{i}" align="client" field="favor{i}_alvo" textPrompt="Contraparte &amp; Contexto do Favor #{i} (Elísio / Harpia)" fontColor="{TEXT_MAIN}" fontSize="10"/>
+                            </layout>"""
+        )
+
     return f"""            <tab name="tabAntecedentes" title="4. Antecedentes &amp; Qualidades">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab4" align="top" height="880">
+                    <layout name="layPageTab4" align="top" height="1175">
                         <rectangle align="top" height="{bg_box_h}" color="{BG_PANEL}" strokeColor="{border}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}" margins="{{bottom=10}}">
                             <label align="top" height="22" text="ANTECEDENTES V20 &amp; AÇÕES DE REDE" fontColor="{accent}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             {hunt_bar}
@@ -420,8 +471,15 @@ def build_tab4_backgrounds(accent: str, border: str = BORDER_VAMP, is_vampire: b
 {chr(10).join(ret_rows)}
                         </rectangle>
 
+                        <rectangle align="top" height="275" color="{BG_PANEL}" strokeColor="{accent}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}" margins="{{bottom=10}}">
+                            <label align="top" height="20" text="LAÇOS DE SANGUE (VITAE / RUBY — V20 PP. 286-288) &amp; PRESTAÇÃO DE FAVORES (BOONS — PP. 300-301)" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}" margins="{{bottom=4}}"/>
+{chr(10).join(bond_rows)}
+                            <label align="top" height="20" field="favores_resumo" fontColor="{TEXT_GOLD}" fontSize="10" fontStyle="bold" horzTextAlign="{assert_align("leading")}" margins="{{top=6, bottom=2}}"/>
+{chr(10).join(boon_rows)}
+                        </rectangle>
+
                         <rectangle align="top" height="220" color="{BG_PANEL}" strokeColor="{border}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}">
-                            <label align="top" height="22" text="QUALIDADES &amp; DEFEITOS V20 (TETO +7 DEFEITOS NA CRIAÇÃO)" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                            <label align="top" height="22" text="QUALIDADES &amp; DEFEITOS V20 (80 OPÇÕES OFICIAIS • TETO +7 DEFEITOS NA CRIAÇÃO)" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
 {chr(10).join(mf_rows)}
                         </rectangle>
                     </layout>
@@ -455,27 +513,37 @@ def build_tab5_combat(accent: str, border: str = BORDER_VAMP, is_vampire: bool =
     cov_vals = lua_str_list([cid for cid, _ in COVER_LEVEL_OPTIONS])
     flk_items = lua_str_list([lbl for _, lbl in FLANK_MODE_OPTIONS])
     flk_vals = lua_str_list([fid for fid, _ in FLANK_MODE_OPTIONS])
+    wpn_pre_items = lua_str_list([lbl for _, lbl in WEAPON_PRESET_OPTIONS])
+    wpn_pre_vals = lua_str_list([wid for wid, _ in WEAPON_PRESET_OPTIONS])
+    arm_pre_items = lua_str_list([lbl for _, lbl in ARMOR_PRESET_OPTIONS])
+    arm_pre_vals = lua_str_list([aid for aid, _ in ARMOR_PRESET_OPTIONS])
 
     weapon_rows = []
     for i in range(1, 5):
         weapon_rows.append(
             f"""                            <layout align="top" height="28" margins="{{bottom=3}}">
-                                <edit align="left" width="195" field="arma{i}_nome" textPrompt="Arma / Manobra #{i}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=6}}"/>
-                                <comboBox align="left" width="122" field="arma{i}_attr" items="{attr_items}" values="{attr_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
-                                <comboBox align="left" width="148" field="arma{i}_hab" items="{hab_items}" values="{hab_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
-                                <edit align="left" width="36" field="arma{i}_dif" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
-                                <edit align="left" width="38" field="arma{i}_dano" type="number" fontColor="{TEXT_ALERT}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
-                                <comboBox align="left" width="110" field="arma{i}_tipo" items="{dmg_items}" values="{dmg_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
-                                <edit align="client" field="arma{i}_municao" textPrompt="Munição / Alcance / Cadência" fontColor="{TEXT_MUTED}" fontSize="10" margins="{{right=6}}"/>
-                                <button align="right" width="88" text="Atacar" fontSize="10" fontStyle="bold">
+                                <edit align="left" width="170" field="arma{i}_nome" textPrompt="Arma / Manobra #{i}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=4}}"/>
+                                <comboBox align="left" width="110" field="arma{i}_attr" items="{attr_items}" values="{attr_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <comboBox align="left" width="132" field="arma{i}_hab" items="{hab_items}" values="{hab_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <edit align="left" width="34" field="arma{i}_dif" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
+                                <edit align="left" width="34" field="arma{i}_dano" type="number" fontColor="{TEXT_ALERT}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
+                                <comboBox align="left" width="98" field="arma{i}_tipo" items="{dmg_items}" values="{dmg_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <edit align="left" width="34" field="arma{i}_municao_atual" type="number" fontColor="{TEXT_GOLD}" fontSize="10" horzTextAlign="{assert_align("center")}" hint="Munição Atual"/>
+                                <label align="left" width="10" text="/" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("center")}"/>
+                                <edit align="left" width="34" field="arma{i}_municao_max" type="number" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("center")}" margins="{{right=4}}" hint="Capacidade do Pente"/>
+                                <button name="btnArmaRecarregar{i}" align="right" width="68" text="Recarga" fontSize="10" margins="{{left=4}}">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.reloadWeaponSlot(sheet, {i}) end</event>
+                                </button>
+                                <button align="right" width="72" text="Atacar" fontSize="10" fontStyle="bold" margins="{{left=4}}">
                                     <event name="onClick">if sheet ~= nil then V20Bridge.rollWeaponAttack(sheet, {i}) end</event>
                                 </button>
+                                <edit align="client" field="arma{i}_municao" textPrompt="Alcance / Notas" fontColor="{TEXT_MUTED}" fontSize="10"/>
                             </layout>"""
         )
 
     return f"""            <tab name="tabCombate" title="5. Combate &amp; Vitalidade">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab5" align="top" height="880">
+                    <layout name="layPageTab5" align="top" height="940">
                         <rectangle align="top" height="68" color="{BG_PANEL}" strokeColor="{border}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}" margins="{{bottom=10}}">
                             <label align="top" height="20" text="ATALHOS RÁPIDOS DE COMBATE V20" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <layout align="top" height="28" margins="{{top=4}}">
@@ -549,8 +617,20 @@ def build_tab5_combat(accent: str, border: str = BORDER_VAMP, is_vampire: bool =
                             </layout>
                         </rectangle>
 
-                        <rectangle align="top" height="170" color="{BG_PANEL}" strokeColor="{border}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}" margins="{{bottom=10}}">
-                            <label align="top" height="22" text="ARMAMENTO &amp; MANOBRAS EQUIPADAS (NOME • ATRIB • HAB • DIF • DANO • TIPO • MUNIÇÃO)" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                        <rectangle align="top" height="212" color="{BG_PANEL}" strokeColor="{border}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=8, bottom=8}}" margins="{{bottom=10}}">
+                            <label align="top" height="20" text="ARSENAL &amp; ARMADURAS V20 (PP. 280-281) — PRESETS EM 1 CLIQUE &amp; CONTROLE DE MUNIÇÃO" fontColor="{accent}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                            <layout align="top" height="28" margins="{{top=4, bottom=6}}">
+                                <comboBox name="cmbPresetArmaId" align="left" width="245" field="preset_arma_id" items="{wpn_pre_items}" values="{wpn_pre_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <comboBox name="cmbPresetArmaSlot" align="left" width="102" field="preset_arma_slot" items="{slot_items}" values="{slot_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <button name="btnEquiparPresetArma" align="left" width="110" text="Equipar Arma" fontSize="10" fontStyle="bold" margins="{{right=10}}">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.applyWeaponPreset(sheet, nil, nil) end</event>
+                                </button>
+                                <comboBox name="cmbPresetArmaduraId" align="left" width="235" field="preset_armadura_id" items="{arm_pre_items}" values="{arm_pre_vals}" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=4}}"/>
+                                <button name="btnEquiparPresetArmadura" align="left" width="118" text="Aplicar Armadura" fontSize="10" margins="{{right=8}}">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.applyArmorPreset(sheet, nil) end</event>
+                                </button>
+                                <checkBox name="chkConsumirMunicao" align="right" width="128" field="cmb_consumir_municao" text="Gastar Munição" fontColor="{TEXT_GOLD}" fontSize="10"/>
+                            </layout>
 {chr(10).join(weapon_rows)}
                         </rectangle>
 
@@ -691,13 +771,15 @@ def build_tab6_morality(clan: dict, accent: str) -> str:
     v2_vals = lua_str_list(["autocontrole", "instinto"])
     path_items = lua_str_list([n for _, n in MORALITY_PATHS])
     path_vals = lua_str_list([i for i, _ in MORALITY_PATHS])
+    sin_lvl_items = lua_str_list([f"Pecado Nv {k}" for k in range(10, 0, -1)])
+    sin_lvl_vals = lua_str_list([str(k) for k in range(10, 0, -1)])
     weakness_ctrls = build_clan_weakness_controls_xml(clan, accent)
 
     return f"""            <tab name="tabMoralidade" title="6. Moralidade &amp; Besta">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab6" align="top" height="600">
-                        <rectangle align="top" height="165" color="{BG_PANEL}" strokeColor="{BORDER_VAMP}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
-                            <label align="top" height="22" text="VIRTUDES, TRILHA DE MORALIDADE &amp; MODIFICADOR DE AURA" fontColor="{accent}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                    <layout name="layPageTab6" align="top" height="710">
+                        <rectangle align="top" height="215" color="{BG_PANEL}" strokeColor="{BORDER_VAMP}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
+                            <label align="top" height="22" text="VIRTUDES, 14 TRILHAS V20, HIERARQUIA DE PECADOS &amp; AURA" fontColor="{accent}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colVirt1" align="left" width="378" margins="{{right=10}}">
                                     <comboBox name="cmbVirtude1Tipo" align="left" width="155" field="virtude1_tipo" items="{v1_items}" values="{v1_vals}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=6}}"/>
@@ -714,20 +796,25 @@ def build_tab6_morality(clan: dict, accent: str) -> str:
                             </layout>
                             <layout align="top" height="28" margins="{{top=8}}">
                                 <label align="left" width="78" text="Moralidade:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
-                                <comboBox name="cmbMoralidadeTipo" align="left" width="225" field="moralidade_tipo" items="{path_items}" values="{path_vals}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=8}}"/>
+                                <comboBox name="cmbMoralidadeTipo" align="left" width="235" field="moralidade_tipo" items="{path_items}" values="{path_vals}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=8}}"/>
                                 <edit name="edtMoralidadeVal" align="left" width="42" field="moralidade_val" type="number" fontColor="{TEXT_GOLD}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("center")}" margins="{{right=12}}"/>
                                 <label align="left" width="44" text="Aura:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
                                 <label align="client" field="aura_resumo" fontColor="{TEXT_GOLD}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             </layout>
-                            <layout align="top" height="28" margins="{{top=8}}">
+                            <layout align="top" height="28" margins="{{top=6}}">
                                 <label align="left" width="135" text="FdV Permanente:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
                                 <edit name="edtFdvPerm" align="left" width="42" field="fdv_perm" type="number" fontColor="{TEXT_GOLD}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("center")}" margins="{{right=14}}"/>
-                                <checkBox align="left" width="210" field="em_frenesi" text="Em Frenesi Ativo (Ignora Ferim.)" fontColor="{TEXT_ALERT}" fontSize="11" fontStyle="bold"/>
+                                <checkBox align="left" width="210" field="em_frenesi" text="Em Frenesi Ativo (Ignora Ferim.)" fontColor="{TEXT_ALERT}" fontSize="11" fontStyle="bold" margins="{{right=14}}"/>
+                                <label align="client" field="pecado_limiar_atual" fontColor="{TEXT_ALERT}" fontSize="10" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                            </layout>
+                            <layout align="top" height="28" margins="{{top=6}}">
+                                <comboBox name="cmbPecadoConsulta" align="left" width="115" field="pecado_nivel_consulta" items="{sin_lvl_items}" values="{sin_lvl_vals}" fontColor="{TEXT_GOLD}" fontSize="10" margins="{{right=8}}"/>
+                                <label align="client" field="pecado_consulta_texto" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>
                             </layout>
                         </rectangle>
 
-                        <rectangle align="top" height="265" color="{BG_PANEL}" strokeColor="{accent}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}">
-                            <label align="top" height="22" text="A BESTA INTERIOR — FRENESI, RÖTSCHRECK &amp; FRAQUEZA {xml_esc(clan['name'].upper())}" fontColor="{accent}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                        <rectangle align="top" height="315" color="{BG_PANEL}" strokeColor="{accent}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}">
+                            <label align="top" height="22" text="A BESTA INTERIOR, AÇÕES DIURNAS (P. 303) &amp; FRAQUEZA {xml_esc(clan['name'].upper())}" fontColor="{accent}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <label align="top" height="38" text="{xml_esc(clan['weaknessSummary'])}" wordWrap="true" fontColor="{TEXT_MAIN}" fontSize="10" horzTextAlign="{assert_align("leading")}" margins="{{top=4}}"/>
                             <layout align="top" height="32" margins="{{top=8}}">
                                 <label align="left" width="95" text="Dif. Estímulo:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
@@ -742,8 +829,15 @@ def build_tab6_morality(clan: dict, accent: str) -> str:
                                 </button>
                             </layout>
                             <layout align="top" height="32" margins="{{top=8}}">
-                                <button align="left" width="245" text="Testar Degeneração (Consc./Conv. Dif 8)" fontSize="11">
+                                <button align="left" width="235" text="Testar Degeneração (Consc./Conv. Dif 8)" fontSize="10" fontStyle="bold" margins="{{right=12}}">
                                     <event name="onClick">if sheet ~= nil then V20Bridge.rollDegeneration(sheet) end</event>
+                                </button>
+                                <checkBox name="chkCenaDiurnaTab6" align="left" width="108" field="cena_diurna" text="Cena Diurna" fontColor="{TEXT_GOLD}" fontSize="10" fontStyle="bold" margins="{{right=6}}"/>
+                                <checkBox name="chkFrescorTarde" align="left" width="142" field="ritual_frescor_tarde" text="Frescor da Tarde" fontColor="{TEXT_MAIN}" fontSize="10" margins="{{right=8}}"/>
+                                <label align="left" width="66" text="Dif. Crise:" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("trailing")}" margins="{{right=4}}"/>
+                                <edit align="left" width="36" field="despertar_diurno_dif" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=8}}"/>
+                                <button name="btnDespertarDiurno" align="left" width="165" text="Despertar Diurno" fontSize="10" fontStyle="bold">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.rollDaytimeAwakening(sheet, nil) end</event>
                                 </button>
                             </layout>
 {weakness_ctrls}
@@ -976,6 +1070,12 @@ def generate_vampire_lfm(clan_id: str) -> str:
         ("moralidade_tipo", "humanidade"),
         ("moralidade_nome", "Humanidade"),
         ("moralidade_val", "7"),
+        ("pecado_nivel_consulta", "7"),
+        ("natureza", ""),
+        ("comportamento", ""),
+        ("cena_diurna", "false"),
+        ("ritual_frescor_tarde", "false"),
+        ("despertar_diurno_dif", "8"),
         ("dano_contundente", "0"),
         ("dano_letal", "0"),
         ("dano_aggravado", "0"),
@@ -1102,6 +1202,7 @@ def generate_vampire_lfm(clan_id: str) -> str:
         ])
 
     defaults.extend(COMBAT_MANEUVER_FIELD_DEFAULTS)
+    defaults.extend(SOCIAL_BONDS_FIELD_DEFAULTS)
 
     datalinks = root_datalinks_xml(
         defaults,
@@ -1128,7 +1229,7 @@ def generate_vampire_lfm(clan_id: str) -> str:
     <rectangle name="rectRootBg" align="client" color="{BG_MAIN}">
         <event name="onResize">ajustarLayoutResponsivo(self)</event>
 {header_bar_xml(accent, BORDER_VAMP, f"CLÃ {clan['name'].upper()} (V20)", is_vampire=True)}
-{dice_roller_footer_xml(accent, BORDER_VAMP)}
+{dice_roller_footer_xml(accent, BORDER_VAMP, is_vampire=True)}
 
         <tabControl name="pgcPrincipal" align="client" margins="{{left=6, right=6, top=6, bottom=6}}">
             <event name="onResize">ajustarLayoutResponsivo(self)</event>

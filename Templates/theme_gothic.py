@@ -16,7 +16,7 @@ TEXT_MUTED = "#9E9890"
 TEXT_GOLD = "#D9B45B"
 TEXT_ALERT = "#E05A5A"
 
-SUITE_VERSION = "1.0.4"
+SUITE_VERSION = "1.0.5"
 MAX_SHEET_WIDTH = 1180
 
 VALID_ALIGNS = {"leading", "center", "trailing"}
@@ -293,16 +293,141 @@ BACKGROUNDS_LIST: list[tuple[str, str, bool, str | None]] = [
     ("status", "Status", False, "Invocar"),
 ]
 
+ARCHETYPES_OPTIONS: list[tuple[str, str]] = [
+    ("", "— Selecionar Arquétipo V20 —"),
+    ("architect", "Arquiteto (p. 88)"),
+    ("autocrat", "Autocrata (p. 88)"),
+    ("bon_vivant", "Bon Vivant (p. 88)"),
+    ("bravo", "Valentão / Bravo (p. 88)"),
+    ("caregiver", "Cuidador (p. 89)"),
+    ("celebrant", "Celebrante (p. 89)"),
+    ("chameleon", "Camaleão (p. 89)"),
+    ("child", "Criança (p. 89)"),
+    ("competitor", "Competidor (p. 90)"),
+    ("conformist", "Conformista (p. 90)"),
+    ("conniver", "Esperto / Manipulador (p. 90)"),
+    ("creep_show", "Aberração / Creep Show (p. 90)"),
+    ("curmudgeon", "Ranzinza (p. 90)"),
+    ("dabbler", "Diletante (p. 91)"),
+    ("deviant", "Desviante (p. 91)"),
+    ("director", "Diretor (p. 91)"),
+    ("enigma", "Enigma (p. 91)"),
+    ("eye_of_the_storm", "Olho da Tempestade (p. 91)"),
+    ("fanatic", "Fanático (p. 92)"),
+    ("gallant", "Galante (p. 92)"),
+    ("guru", "Guru (p. 92)"),
+    ("idealist", "Idealista (p. 92)"),
+    ("judge", "Juiz (p. 93)"),
+    ("loner", "Solitário (p. 93)"),
+    ("martyr", "Mártir (p. 93)"),
+    ("masochist", "Masoquista (p. 93)"),
+    ("monster", "Monstro (p. 93)"),
+    ("pedagogue", "Pedagogo (p. 94)"),
+    ("penitent", "Penitente (p. 94)"),
+    ("perfectionist", "Perfeccionista (p. 94)"),
+    ("rebel", "Rebelde (p. 94)"),
+    ("rogue", "Ladino / Egoísta (p. 94)"),
+    ("sadist", "Sádico (p. 95)"),
+    ("scientist", "Cientista (p. 95)"),
+    ("sociopath", "Sociopata (p. 95)"),
+    ("soldier", "Soldado (p. 95)"),
+    ("survivor", "Sobrevivente (p. 95)"),
+    ("thrill_seeker", "Caçador de Emoções (p. 95)"),
+    ("traditionalist", "Tradicionalista (p. 95)"),
+    ("trickster", "Trapaceiro / Bufão (p. 95)"),
+    ("visionary", "Visionário (p. 95)"),
+]
+
 MERITS_FLAWS_OPTIONS: list[tuple[str, str]] = [
     ("", "— Selecionar Catálogo / Custom —"),
-    ("acute_senses", "Qualidade: Sentidos Aguçados (1 pt, -2 dif Percepção)"),
-    ("ambidextrous", "Qualidade: Ambidestro (1 pt)"),
-    ("iron_will", "Qualidade: Vontade de Ferro (3 pts)"),
-    ("huge_size", "Qualidade: Tamanho Grande (4 pts, +1 Escoriado)"),
-    ("additional_disc", "Qualidade: Disciplina Adicional (5 pts)"),
-    ("gen_14th", "Defeito: 14ª Geração / Sangue-Fraco (+2 pts)"),
-    ("gen_15th", "Defeito: 15ª Geração / Sangue-Fraco (+4 pts)"),
-    ("bad_sight", "Defeito: Deficiência Visual (+1 pt, +2 dif Percepção)"),
+    # Físicas (Qualidades)
+    ("acute_senses", "[Fís] Qualidade: Sentidos Aguçados (1 pt)"),
+    ("ambidextrous", "[Fís] Qualidade: Ambidestro (1 pt)"),
+    ("catlike_balance", "[Fís] Qualidade: Equilíbrio Felino (1 pt)"),
+    ("early_riser", "[Fís] Qualidade: Madrugador (1 pt)"),
+    ("friendly_face", "[Fís] Qualidade: Rosto Amigável (1 pt)"),
+    ("blush_of_health", "[Fís] Qualidade: Rubor de Saúde (2 pts)"),
+    ("enchanting_voice", "[Fís] Qualidade: Voz Encantadora (2 pts)"),
+    ("light_sleeper", "[Fís] Qualidade: Sono Leve (2 pts — Sem Teto Diurno)"),
+    ("daredevil", "[Fís] Qualidade: Temerário / Daredevil (3 pts)"),
+    ("efficient_digestion", "[Fís] Qualidade: Digestão Eficiente (3 pts — +Vitae)"),
+    ("huge_size", "[Fís] Qualidade: Tamanho Grande (4 pts — +1 Escoriado)"),
+    # Físicas (Defeitos)
+    ("bad_sight", "[Fís] Defeito: Deficiência Visual (+1 pt)"),
+    ("hard_of_hearing", "[Fís] Defeito: Duro de Ouvido (+1 pt)"),
+    ("short_stature", "[Fís] Defeito: Baixa Estatura (+1 pt)"),
+    ("tic_twitch", "[Fís] Defeito: Tique / Espasmo (+1 pt)"),
+    ("deep_sleeper", "[Fís] Defeito: Sono Pesado (+1 pt — +2 Dif Diurna)"),
+    ("disfigured", "[Fís] Defeito: Desfigurado (+2 pts)"),
+    ("gen_14th", "[Fís] Defeito: 14ª Geração / Sangue-Fraco (+2 pts)"),
+    ("addiction", "[Fís] Defeito: Vício em Substância (+3 pts)"),
+    ("child_flaw", "[Fís] Defeito: Criança (+3 pts)"),
+    ("lame", "[Fís] Defeito: Aleijado / Manco (+3 pts)"),
+    ("permanent_wound", "[Fís] Defeito: Ferimento Permanente (+3 pts)"),
+    ("slow_healing", "[Fís] Defeito: Cura Lenta (+3 pts)"),
+    ("gen_15th", "[Fís] Defeito: 15ª Geração / Sangue-Fraco (+4 pts)"),
+    ("mute", "[Fís] Defeito: Mudo (+4 pts)"),
+    ("deaf", "[Fís] Defeito: Surdo (+4 pts)"),
+    ("flesh_of_the_corpse", "[Fís] Defeito: Carne Cadavérica (+5 pts)"),
+    ("blind", "[Fís] Defeito: Cego (+6 pts)"),
+    # Mentais (Qualidades)
+    ("coldly_logical", "[Men] Qualidade: Friamente Lógico (1 pt)"),
+    ("common_sense", "[Men] Qualidade: Bom Senso (1 pt)"),
+    ("concentration", "[Men] Qualidade: Concentração (1 pt)"),
+    ("introspection", "[Men] Qualidade: Introspecção (1 pt)"),
+    ("language", "[Men] Qualidade: Idioma Adicional (1 pt)"),
+    ("time_sense", "[Men] Qualidade: Senso de Tempo (1 pt)"),
+    ("eidetic_memory", "[Men] Qualidade: Memória Eidética (2 pts)"),
+    ("iron_will", "[Men] Qualidade: Vontade de Ferro (3 pts)"),
+    ("calm_heart", "[Men] Qualidade: Coração Calmo (3 pts)"),
+    # Mentais (Defeitos)
+    ("impatient", "[Men] Defeito: Impaciente (+1 pt)"),
+    ("nightmares", "[Men] Defeito: Pesadelos (+1 pt)"),
+    ("prey_exclusion", "[Men] Defeito: Exclusão de Presa (+1 pt)"),
+    ("shy", "[Men] Defeito: Tímido (+1 pt)"),
+    ("soft_hearted", "[Men] Defeito: Coração Mole (+1 pt)"),
+    ("amnesia", "[Men] Defeito: Amnésia (+2 pts)"),
+    ("phobia", "[Men] Defeito: Fobia (+2 pts)"),
+    ("short_fuse", "[Men] Defeito: Pavio Curto (+2 pts)"),
+    ("vengeance", "[Men] Defeito: Vingança (+2 pts)"),
+    ("weak_willed", "[Men] Defeito: Vontade Fraca (+3 pts)"),
+    # Sociais (Qualidades)
+    ("harpy", "[Soc] Qualidade: Harpia / Língua Ferina (1 pt)"),
+    ("natural_leader", "[Soc] Qualidade: Líder Natural (1 pt)"),
+    ("prestigious_sire", "[Soc] Qualidade: Senhor Prestigioso (1 pt)"),
+    ("former_ghoul", "[Soc] Qualidade: Ex-Carniçal (1 pt)"),
+    ("elysium_regular", "[Soc] Qualidade: Frequentador do Elísio (1 pt)"),
+    ("open_road", "[Soc] Qualidade: Estrada Aberta (2 pts)"),
+    # Sociais (Defeitos)
+    ("dark_secret", "[Soc] Defeito: Segredo Sombrio (+1 pt)"),
+    ("infamous_sire", "[Soc] Defeito: Senhor Infame (+1 pt)"),
+    ("sire_resentment", "[Soc] Defeito: Ressentimento do Senhor (+1 pt)"),
+    ("enemy_flaw", "[Soc] Defeito: Inimigo (+2 pts)"),
+    ("clan_enmity", "[Soc] Defeito: Inimizade de Clã (+2 pts)"),
+    ("hunted", "[Soc] Defeito: Caçado (+4 pts)"),
+    ("probationary_sect_member", "[Soc] Defeito: Membro em Provação (+4 pts)"),
+    # Sobrenaturais (Qualidades)
+    ("deceptive_aura", "[Sob] Qualidade: Aura Enganosa (1 pt)"),
+    ("inoffensive_to_animals", "[Sob] Qualidade: Inofensivo aos Animais (1 pt)"),
+    ("medium", "[Sob] Qualidade: Médium (2 pts)"),
+    ("magic_resistance", "[Sob] Qualidade: Resistência à Magia (2 pts)"),
+    ("oracular_ability", "[Sob] Qualidade: Habilidade Oracular (3 pts)"),
+    ("luck", "[Sob] Qualidade: Sorte (3 pts)"),
+    ("true_love", "[Sob] Qualidade: Amor Verdadeiro (4 pts)"),
+    ("additional_disc", "[Sob] Qualidade: Disciplina Adicional (5 pts)"),
+    ("unbondable", "[Sob] Qualidade: Invinculável / Unbondable (5 pts)"),
+    ("nine_lives", "[Sob] Qualidade: Nove Vidas (6 pts)"),
+    # Sobrenaturais (Defeitos)
+    ("cast_no_reflection", "[Sob] Defeito: Sem Reflexo (+1 pt)"),
+    ("cold_breeze", "[Sob] Defeito: Brisa Gélida (+1 pt)"),
+    ("repulsed_by_garlic", "[Sob] Defeito: Repelido por Alho (+1 pt)"),
+    ("touch_of_frost", "[Sob] Defeito: Toque de Geada (+1 pt)"),
+    ("cursed", "[Sob] Defeito: Amaldiçoado (+2 pts)"),
+    ("eerie_presence", "[Sob] Defeito: Presença Sinistra (+2 pts)"),
+    ("haunted", "[Sob] Defeito: Assombrado (+3 pts)"),
+    ("grip_of_the_damned", "[Sob] Defeito: Aperto dos Condenados (+4 pts)"),
+    ("dark_fate", "[Sob] Defeito: Destino Sombrio (+5 pts)"),
+    ("light_sensitive", "[Sob] Defeito: Sensível à Luz (+5 pts — 2x Solar)"),
     ("custom", "Personalizada / Outra do V20 Corebook"),
 ]
 
@@ -315,6 +440,43 @@ MORALITY_PATHS: list[tuple[str, str]] = [
     ("tifao", "Trilha de Tifão"),
     ("paradoxo", "Trilha do Paradoxo"),
     ("reis", "Trilha dos Reis / Honra"),
+    ("caim", "Trilha de Caim"),
+    ("cataros", "Trilha dos Cátaros"),
+    ("coracao_feral", "Trilha do Coração Feral"),
+    ("acordo_honroso", "Trilha do Acordo Honroso"),
+    ("lilith", "Trilha de Lilith"),
+    ("poder_voz_interior", "Trilha do Poder e a Voz Interior"),
+]
+
+WEAPON_PRESET_OPTIONS: list[tuple[str, str]] = [
+    ("sap", "[Branca] Porrete / Sap (For+1 Cont)"),
+    ("club", "[Branca] Clava / Cassetete (For+2 Cont)"),
+    ("brass_knuckles", "[Briga] Soco Inglês (For Letal)"),
+    ("knife", "[Branca] Faca / Adaga (For+1 Let)"),
+    ("sword", "[Branca] Espada / Katana (For+2 Let)"),
+    ("great_sword", "[Branca] Espada Grande / Machado (For+3 Let)"),
+    ("stake", "[Branca] Estaca de Madeira (For+1 Let, Dif 9)"),
+    ("chainsaw", "[Branca] Motosserra (For+5 Let, Dif 7)"),
+    ("revolver_light", "[Fogo] Revólver Leve .38 (4d, 6 tiros)"),
+    ("revolver_heavy", "[Fogo] Revólver Pesado .357/.44 (6d, 6 tiros)"),
+    ("pistol_light", "[Fogo] Pistola Leve 9mm (4d, 17+1 tiros)"),
+    ("pistol_heavy", "[Fogo] Pistola Pesada .45 (5d, 7+1 tiros)"),
+    ("smg_small", "[Fogo] Submetralhadora Pequena (4d, 30+1, Rajada)"),
+    ("smg_large", "[Fogo] Submetralhadora MP5/Uzi (4d, 30+1, Rajada)"),
+    ("rifle", "[Fogo] Rifle de Caça / Sniper (8d, 5+1 tiros)"),
+    ("assault_rifle", "[Fogo] Fuzil de Assalto M16/AK (7d, 30+1, Rajada)"),
+    ("shotgun", "[Fogo] Espingarda Cal. 12 (8d, 5+1 tiros)"),
+    ("shotgun_semiauto", "[Fogo] Espingarda Semi-Auto (8d, 8+1 tiros)"),
+    ("crossbow", "[Dist.] Besta / Virote (5d Letal, 1 tiro, Estaca)"),
+]
+
+ARMOR_PRESET_OPTIONS: list[tuple[str, str]] = [
+    ("none", "Sem Armadura (0 Abs / 0 Pen)"),
+    ("class_1", "Classe 1 — Couro / Roupa Reforçada (+1 Abs / 0 Pen)"),
+    ("class_2", "Classe 2 — Colete Balístico Leve (+2 Abs / -1 Des)"),
+    ("class_3", "Classe 3 — Colete Tático Kevlar (+3 Abs / -1 Des)"),
+    ("class_4", "Classe 4 — Traje Militar Flak (+4 Abs / -2 Des)"),
+    ("class_5", "Classe 5 — Tropa de Choque Completa (+5 Abs / -3 Des)"),
 ]
 
 NUMINA_LIST: list[tuple[str, str]] = [
@@ -453,6 +615,46 @@ COMBAT_MANEUVER_FIELD_DEFAULTS: list[tuple[str, str]] = [
     ("cmb_dano_pendente_cabeca", "false"),
     ("cmb_dano_pendente_manobra", ""),
     ("cmb_dano_pendente_resumo", "Nenhum dano encadeado pendente."),
+    ("preset_arma_id", "pistol_light"),
+    ("preset_arma_slot", "1"),
+    ("preset_armadura_id", "none"),
+    ("cmb_consumir_municao", "true"),
+    ("arma1_municao_atual", "0"),
+    ("arma1_municao_max", "0"),
+    ("arma2_municao_atual", "0"),
+    ("arma2_municao_max", "0"),
+    ("arma3_municao_atual", "0"),
+    ("arma3_municao_max", "0"),
+    ("arma4_municao_atual", "0"),
+    ("arma4_municao_max", "0"),
+]
+
+SOCIAL_BONDS_FIELD_DEFAULTS: list[tuple[str, str]] = [
+    ("laco1_regente", ""),
+    ("laco1_goles", "0"),
+    ("laco1_nota", ""),
+    ("laco2_regente", ""),
+    ("laco2_goles", "0"),
+    ("laco2_nota", ""),
+    ("laco3_regente", ""),
+    ("laco3_goles", "0"),
+    ("laco3_nota", ""),
+    ("favor1_tipo", "menor"),
+    ("favor1_direcao", "devo"),
+    ("favor1_alvo", ""),
+    ("favor1_status", "aberto"),
+    ("favor2_tipo", "menor"),
+    ("favor2_direcao", "devo"),
+    ("favor2_alvo", ""),
+    ("favor2_status", "aberto"),
+    ("favor3_tipo", "menor"),
+    ("favor3_direcao", "deveme"),
+    ("favor3_alvo", ""),
+    ("favor3_status", "aberto"),
+    ("favor4_tipo", "menor"),
+    ("favor4_direcao", "deveme"),
+    ("favor4_alvo", ""),
+    ("favor4_status", "aberto"),
 ]
 
 
@@ -566,7 +768,7 @@ def build_mode_permissions_lua(is_vampire: bool = True) -> str:
             "edtFreebieMorality",
             "edtFreebieWillpower",
         ])
-        perm_ctrls.extend(["btnRolarVitaeInicial", "btnConcluirCriacao"])
+        perm_ctrls.extend(["cmbNatureza", "cmbComportamento", "btnRolarVitaeInicial", "btnConcluirCriacao"])
     else:
         perm_edits.extend([
             "edtFreebieAttributes",
@@ -577,7 +779,7 @@ def build_mode_permissions_lua(is_vampire: bool = True) -> str:
             "edtFreebieMorality",
             "edtFreebieWillpower",
         ])
-        perm_ctrls.extend(["cmbMortalPerfil", "btnConcluirCriacao"])
+        perm_ctrls.extend(["cmbNatureza", "cmbComportamento", "cmbMortalPerfil", "btnConcluirCriacao"])
 
     for _, rows in ATTRIBUTES_BY_COL:
         for aid, _, _ in rows:
@@ -886,9 +1088,14 @@ def header_bar_xml(accent_color: str, border_color: str, subtitle_label: str, is
         </rectangle>"""
 
 
-def dice_roller_footer_xml(accent_color: str, border_color: str) -> str:
+def dice_roller_footer_xml(accent_color: str, border_color: str, is_vampire: bool = True) -> str:
     attr_items, attr_vals = all_attr_options(include_virtual=True)
     hab_items, hab_vals = all_hab_options(include_none=True, include_backgrounds=True)
+    day_chk_xml = (
+        f'<checkBox name="chkCenaDiurna" align="left" width="92" field="cena_diurna" text="Cena Diurna" fontColor="{TEXT_GOLD}" fontSize="10"/>'
+        if is_vampire
+        else ""
+    )
     return f"""        <rectangle name="barFooterRoller" align="bottom" height="76" color="{BG_PANEL}" strokeColor="{border_color}" strokeSize="1" padding="{{left=12, right=12, top=6, bottom=6}}">
             <layout name="layFooterInner" align="client">
                 <layout align="top" height="30">
@@ -911,6 +1118,7 @@ def dice_roller_footer_xml(accent_color: str, border_color: str) -> str:
                     <checkBox align="left" width="82" field="roll_usar_status" text="Usar Status" fontColor="{TEXT_MAIN}" fontSize="10"/>
                     <checkBox name="chkRollUsarAura" align="left" width="76" field="roll_usar_aura" text="Usar Aura" fontColor="{TEXT_MAIN}" fontSize="10"/>
                     <checkBox align="left" width="102" field="roll_ignorar_ferimento" text="Ignorar Ferim." fontColor="{TEXT_MAIN}" fontSize="10"/>
+                    {day_chk_xml}
                     <label align="client" field="roll_equacao_resumo" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("trailing")}"/>
                 </layout>
             </layout>

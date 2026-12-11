@@ -76,6 +76,9 @@ function CW.computeRollModifiers(state)
     if cid == "setite" and isTrue(state.setita_luz_forte) then
         bonusDiceMod = bonusDiceMod - 1
         table.insert(warnings, "Fraqueza Setita: -1 dado sob luz forte.")
+    elseif isTrue(state.tem_sensivel_luz) and (isTrue(state.sob_luz_forte) or isTrue(state.setita_luz_forte) or isTrue(state.cena_diurna)) then
+        bonusDiceMod = bonusDiceMod - 1
+        table.insert(warnings, "Defeito Sensível à Luz: -1 dado sob luz forte / claridade (V20, p. 495).")
     end
 
     if cid == "lasombra" and isTrue(state.lasombra_vigiado_espelhos) then
@@ -108,12 +111,19 @@ function CW.computeRollModifiers(state)
     }
 end
 
-function CW.computeSolarExtraDamage(clanId, amount, isSolar)
+function CW.computeSolarExtraDamage(clanId, amount, isSolar, opts)
     local amt = safeNonNegInt(amount, 0)
     if not isTrue(isSolar) or amt <= 0 then return 0 end
-    if clanId == "setite" then return 2 end
-    if clanId == "lasombra" then return 1 end
-    return 0
+    local extra = 0
+    if clanId == "setite" then
+        extra = extra + 2
+    elseif clanId == "lasombra" then
+        extra = extra + 1
+    end
+    if type(opts) == "table" and isTrue(opts.lightSensitive) then
+        extra = extra + amt
+    end
+    return extra
 end
 
 function CW.endBrujahFrenzyWithWP(state)

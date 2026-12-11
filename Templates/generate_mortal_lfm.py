@@ -19,6 +19,7 @@ from Templates.generate_vampire_lfm import (  # noqa: E402
 from Templates.theme_gothic import (  # noqa: E402
     ABILITIES_BY_COL,
     ACCENT_MORTAL,
+    ARCHETYPES_OPTIONS,
     ATTRIBUTES_BY_COL,
     BACKGROUNDS_LIST,
     BG_MAIN,
@@ -27,6 +28,7 @@ from Templates.theme_gothic import (  # noqa: E402
     COMBAT_MANEUVER_FIELD_DEFAULTS,
     DISCIPLINES_LIST,
     NUMINA_LIST,
+    SOCIAL_BONDS_FIELD_DEFAULTS,
     TEXT_ALERT,
     TEXT_GOLD,
     TEXT_MAIN,
@@ -49,11 +51,13 @@ def build_mortal_tab1() -> str:
     perfil_vals = lua_str_list(["padrao_643", "heroico_753"])
     modo_items = lua_str_list(["Criação Validada", "Modo Jogo (XP)", "Edição Livre (Narrador)"])
     modo_vals = lua_str_list(["criacao", "jogo", "narrador_livre"])
+    arch_items = lua_str_list([lbl for _, lbl in ARCHETYPES_OPTIONS])
+    arch_vals = lua_str_list([aid for aid, _ in ARCHETYPES_OPTIONS])
 
     return f"""            <tab name="tabCriacao" title="1. Mortal &amp; Criação">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab1" align="top" height="620">
-                        <rectangle align="top" height="180" color="{BG_PANEL}" strokeColor="{BORDER_MORTAL}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
+                    <layout name="layPageTab1" align="top" height="660">
+                        <rectangle align="top" height="215" color="{BG_PANEL}" strokeColor="{BORDER_MORTAL}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
                             <label align="top" height="22" text="REGISTRO BIOGRÁFICO HUMANO — VAMPIRO V20" fontColor="{ACCENT_MORTAL}" fontSize="13" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colBio1_1" align="left" width="378" margins="{{right=10}}">
@@ -72,11 +76,11 @@ def build_mortal_tab1() -> str:
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colBio2_1" align="left" width="378" margins="{{right=10}}">
                                     <label align="left" width="75" text="Natureza:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
-                                    <edit align="client" field="natureza" fontColor="{TEXT_MAIN}" fontSize="11"/>
+                                    <comboBox name="cmbNatureza" align="client" field="natureza" items="{arch_items}" values="{arch_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
                                 <layout name="colBio2_2" align="left" width="378" margins="{{right=10}}">
                                     <label align="left" width="75" text="Comport.:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
-                                    <edit align="client" field="comportamento" fontColor="{TEXT_MAIN}" fontSize="11"/>
+                                    <comboBox name="cmbComportamento" align="client" field="comportamento" items="{arch_items}" values="{arch_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
                                 <layout name="colBio2_3" align="client">
                                     <label align="left" width="75" text="Formação:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
@@ -92,6 +96,12 @@ def build_mortal_tab1() -> str:
                                     <label align="left" width="80" text="Modo Ficha:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
                                     <comboBox name="cmbModoFicha" align="client" field="modo_ficha" items="{modo_items}" values="{modo_vals}" fontColor="{TEXT_MAIN}" fontSize="11"/>
                                 </layout>
+                            </layout>
+                            <layout align="top" height="28" margins="{{top=6}}">
+                                <button name="btnRecuperarFdvNatureza" align="right" width="152" text="+1 FdV (Natureza)" fontSize="10" fontStyle="bold">
+                                    <event name="onClick">if sheet ~= nil then V20Bridge.recoverWillpowerByNature(sheet) end</event>
+                                </button>
+                                <label align="client" field="natureza_resumo" fontColor="{TEXT_GOLD}" fontSize="10" horzTextAlign="{assert_align("leading")}" margins="{{right=8}}"/>
                             </layout>
                         </rectangle>
 
@@ -204,11 +214,13 @@ def build_mortal_tab3() -> str:
 
 
 def build_mortal_tab6() -> str:
+    sin_lvl_items = lua_str_list([f"Pecado Nv {k}" for k in range(10, 0, -1)])
+    sin_lvl_vals = lua_str_list([str(k) for k in range(10, 0, -1)])
     return f"""            <tab name="tabMoralidade" title="6. Moralidade &amp; Psique">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
-                    <layout name="layPageTab6" align="top" height="420">
-                        <rectangle align="top" height="175" color="{BG_PANEL}" strokeColor="{BORDER_MORTAL}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
-                            <label align="top" height="22" text="VIRTUDES HUMANAS, HUMANIDADE &amp; FORÇA DE VONTADE" fontColor="{ACCENT_MORTAL}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
+                    <layout name="layPageTab6" align="top" height="470">
+                        <rectangle align="top" height="235" color="{BG_PANEL}" strokeColor="{BORDER_MORTAL}" strokeSize="1" xradius="6" yradius="6" padding="{{left=12, right=12, top=10, bottom=10}}" margins="{{bottom=10}}">
+                            <label align="top" height="22" text="VIRTUDES HUMANAS, HUMANIDADE, HIERARQUIA DE PECADOS &amp; FORÇA DE VONTADE" fontColor="{ACCENT_MORTAL}" fontSize="12" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             <layout align="top" height="28" margins="{{top=6}}">
                                 <layout name="colVirt1" align="left" width="378" margins="{{right=10}}">
                                     <label align="left" width="105" text="Consciência:" fontColor="{TEXT_MAIN}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
@@ -231,7 +243,12 @@ def build_mortal_tab6() -> str:
                                 <label align="left" width="44" text="Aura:" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("leading")}"/>
                                 <label align="client" field="aura_resumo" fontColor="{TEXT_GOLD}" fontSize="11" fontStyle="bold" horzTextAlign="{assert_align("leading")}"/>
                             </layout>
-                            <layout align="top" height="32" margins="{{top=10}}">
+                            <label align="top" height="20" field="pecado_limiar_atual" fontColor="{TEXT_ALERT}" fontSize="10" fontStyle="bold" horzTextAlign="{assert_align("leading")}" margins="{{top=6}}"/>
+                            <layout align="top" height="28" margins="{{top=4}}">
+                                <comboBox name="cmbPecadoConsulta" align="left" width="115" field="pecado_nivel_consulta" items="{sin_lvl_items}" values="{sin_lvl_vals}" fontColor="{TEXT_GOLD}" fontSize="10" margins="{{right=8}}"/>
+                                <label align="client" field="pecado_consulta_texto" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>
+                            </layout>
+                            <layout align="top" height="32" margins="{{top=8}}">
                                 <button align="left" width="225" text="Testar Degeneração (Consciência Dif 8)" fontSize="11" margins="{{right=10}}">
                                     <event name="onClick">if sheet ~= nil then V20Bridge.rollDegeneration(sheet) end</event>
                                 </button>
@@ -289,6 +306,9 @@ def generate_mortal_lfm() -> str:
         ("moralidade_tipo", "humanidade"),
         ("moralidade_nome", "Humanidade"),
         ("moralidade_val", "7"),
+        ("pecado_nivel_consulta", "7"),
+        ("natureza", ""),
+        ("comportamento", ""),
         ("dano_contundente", "0"),
         ("dano_letal", "0"),
         ("dano_aggravado", "0"),
@@ -362,6 +382,7 @@ def generate_mortal_lfm() -> str:
         ])
 
     defaults.extend(COMBAT_MANEUVER_FIELD_DEFAULTS)
+    defaults.extend(SOCIAL_BONDS_FIELD_DEFAULTS)
 
     datalinks = root_datalinks_xml(
         defaults,
@@ -399,7 +420,7 @@ def generate_mortal_lfm() -> str:
     <rectangle name="rectRootBg" align="client" color="{BG_MAIN}">
         <event name="onResize">ajustarLayoutResponsivo(self)</event>
 {header_bar_xml(ACCENT_MORTAL, BORDER_MORTAL, "MORTAL / INQUISIDOR (V20)", is_vampire=False)}
-{dice_roller_footer_xml(ACCENT_MORTAL, BORDER_MORTAL)}
+{dice_roller_footer_xml(ACCENT_MORTAL, BORDER_MORTAL, is_vampire=False)}
 
         <tabControl name="pgcPrincipal" align="client" margins="{{left=6, right=6, top=6, bottom=6}}">
             <event name="onResize">ajustarLayoutResponsivo(self)</event>

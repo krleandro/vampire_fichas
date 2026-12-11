@@ -196,6 +196,16 @@ assert(CW.computeSolarExtraDamage("setite", 2, false) == 0)
 assert(CW.computeSolarExtraDamage("lasombra", 2, true) == 1)
 assert(CW.computeSolarExtraDamage("lasombra", 0, true) == 0)
 assert(CW.computeSolarExtraDamage("toreador", 2, true) == 0)
+assert(CW.computeSolarExtraDamage("toreador", 3, true, { lightSensitive = true }) == 3, "Sensível à Luz dobra dano solar (+3 sobre base 3)")
+assert(CW.computeSolarExtraDamage("setite", 3, true, { lightSensitive = true }) == 5, "Setita (+2) + Sensível à Luz (+3) = +5 extra solar")
+
+local lsBright = CW.computeRollModifiers({
+    nome = "[TESTE_E2E] Toreador Sensivel Luz",
+    cla_id = "toreador",
+    tem_sensivel_luz = true,
+    sob_luz_forte = true,
+})
+assert(lsBright.bonusDiceMod == -1 and #lsBright.warnings >= 1, "Sensível à Luz subtrai -1 dado sob luz forte (V20, p. 495)")
 
 local lModStealth = CW.computeRollModifiers({
     nome = "[TESTE_E2E] Lasombra",

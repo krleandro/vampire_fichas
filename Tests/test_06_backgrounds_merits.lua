@@ -50,25 +50,36 @@ for dots = 0, 5 do
     assert(type(BgCatalog.RESOURCES_TIERS[dots]) == "string" and #BgCatalog.RESOURCES_TIERS[dots] > 0, "RESOURCES_TIERS ausente em " .. dots)
 end
 
--- Integridade do Catálogo de Qualidades, Defeitos e Numina
-local expectedItems = {
+-- Integridade do Catálogo Expandido de Qualidades, Defeitos (>= 50 itens V20 pp. 479-495) e Numina
+local requiredCoreItems = {
     "acute_senses", "ambidextrous", "iron_will", "huge_size",
     "additional_disc", "gen_14th", "gen_15th", "bad_sight",
+    "light_sleeper", "deep_sleeper", "unbondable", "efficient_digestion",
+    "light_sensitive", "enchanting_voice", "daredevil", "medium",
+    "true_love", "luck", "magic_resistance", "eerie_presence",
+    "nightmares", "phobia", "hunted", "dark_secret", "slow_healing",
 }
-assert(#MFCatalog.ORDER == #expectedItems, "MFCatalog.ORDER deve ter 8 itens")
+assert(#MFCatalog.ORDER >= 50, "MFCatalog.ORDER deve ter >= 50 Qualidades e Defeitos V20, obteve: " .. tostring(#MFCatalog.ORDER))
 local mfItemCount = 0
 for _ in pairs(MFCatalog.ITEMS) do mfItemCount = mfItemCount + 1 end
-assert(mfItemCount == #expectedItems, "MFCatalog.ITEMS deve ter exatamente 8 itens")
+assert(mfItemCount == #MFCatalog.ORDER, "MFCatalog.ITEMS deve corresponder exatamente a MFCatalog.ORDER")
 
-for idx, itemId in ipairs(expectedItems) do
-    assert(MFCatalog.ORDER[idx] == itemId, "Ordem incorreta em MFCatalog.ORDER[" .. idx .. "]")
+local validMfCategories = { fisica = true, mental = true, social = true, sobrenatural = true }
+local seenMfIds = {}
+for idx, itemId in ipairs(MFCatalog.ORDER) do
+    assert(not seenMfIds[itemId], "ID duplicado em MFCatalog.ORDER: " .. tostring(itemId))
+    seenMfIds[itemId] = true
     local it = MFCatalog.ITEMS[itemId]
-    assert(type(it) == "table" and it.id == itemId, "Item ausente em MFCatalog.ITEMS: " .. itemId)
+    assert(type(it) == "table" and it.id == itemId, "Item ausente em MFCatalog.ITEMS[" .. idx .. "]: " .. tostring(itemId))
     assert(type(it.name) == "string" and #it.name > 0, "Nome ausente em " .. itemId)
     assert(it.tipo == "qualidade" or it.tipo == "defeito", "tipo inválido em " .. itemId)
-    assert(type(it.pontos) == "number" and it.pontos >= 1, "pontos inválido em " .. itemId)
+    assert(validMfCategories[it.categoria] == true, "categoria inválida em " .. itemId .. ": " .. tostring(it.categoria))
+    assert(type(it.pontos) == "number" and it.pontos >= 1 and it.pontos <= 7, "pontos inválido em " .. itemId)
     assert(type(it.effect) == "string" and #it.effect > 0, "effect ausente em " .. itemId)
     assert(type(it.summary) == "string" and it.summary:find("V20, p%.") ~= nil, "summary sem citação V20 em " .. itemId)
+end
+for _, reqId in ipairs(requiredCoreItems) do
+    assert(MFCatalog.ITEMS[reqId] ~= nil, "Qualidade/Defeito obrigatório ausente: " .. reqId)
 end
 
 local expectedNumina = { "true_faith", "hedge_magic", "psychic" }
@@ -214,3 +225,19 @@ assert(psychicRoll.canRoll == true and psychicRoll.pool == 6 and psychicRoll.def
 
 assert(BgEngine.buildNuminaRoll("true_faith", 0, 5).canRoll == false)
 assert(BgEngine.buildNuminaRoll("inexistente", 2, 3).canRoll == false)
+
+-- 5. Ganchos mecânicos das novas Qualidades & Defeitos V20 (Sono Leve, Sono Pesado, Invinculável, Digestão Eficiente, Sensível à Luz)
+local mfHooks = BgEngine.aggregateMeritsFlaws({
+    { item_id = "light_sleeper",       ativo = true },
+    { item_id = "deep_sleeper",        ativo = true },
+    { item_id = "unbondable",          ativo = true },
+    { item_id = "efficient_digestion", ativo = true },
+    { item_id = "light_sensitive",     ativo = true },
+})
+assert(mfHooks.lightSleeper == true, "Sono Leve deve ativar lightSleeper")
+assert(mfHooks.deepSleeper == true, "Sono Pesado deve ativar deepSleeper")
+assert(mfHooks.unbondable == true, "Invinculável deve ativar unbondable")
+assert(mfHooks.efficientDigestion == true, "Digestão Eficiente deve ativar efficientDigestion")
+assert(mfHooks.lightSensitive == true, "Sensível à Luz deve ativar lightSensitive")
+assert(mfEmpty.lightSleeper == false and mfEmpty.deepSleeper == false and mfEmpty.unbondable == false)
+assert(mfEmpty.efficientDigestion == false and mfEmpty.lightSensitive == false)

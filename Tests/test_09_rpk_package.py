@@ -19,7 +19,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 BUILD_SCRIPT = os.path.join(ROOT, "tools", "build_v20_suite.py")
 DLL_PATH = r"C:\Users\Cliente\AppData\Local\Firecast\lua54x64.dll"
 
-EXPECTED_VERSION = "1.0.4"
+EXPECTED_VERSION = "1.0.5"
 
 EXPECTED_SHEETS: list[tuple[str, str, str, str, str]] = [
     ("brujah", "Sheets/frmBrujah.lfm", "br.com.v20.Brujah", "frmBrujah", "Vampiro V20 - Brujah"),
@@ -1216,11 +1216,14 @@ def main() -> None:
 
             # Garante presença explícita dos catálogos e motores Subprojeto 1 + Subprojeto 2 + Subprojeto 3
             for req_mod in (
+                "Data/archetypes_catalog.lua",
                 "Data/blood_magic_catalog.lua",
                 "Data/combat_maneuvers_catalog.lua",
+                "Data/equipment_catalog.lua",
                 "Core/clan_weaknesses.lua",
                 "Core/blood_magic_engine.lua",
                 "Core/combat_maneuvers.lua",
+                "Core/social_bonds.lua",
                 "Core/coterie_tracker.lua",
                 "Core/v20_init.lua",
                 "Adapter/firecast_bridge.lua",

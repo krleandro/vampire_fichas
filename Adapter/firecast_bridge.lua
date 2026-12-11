@@ -557,6 +557,7 @@ local SYNC_IN_PROGRESS = setmetatable({}, { __mode = "k" })
 local HUGE_FROM_MF = setmetatable({}, { __mode = "k" })
 local LAST_AGG_MIRROR = setmetatable({}, { __mode = "k" })
 local LAST_PATH_SYNC = setmetatable({}, { __mode = "k" })
+local LAST_MF_SYNC = setmetatable({}, { __mode = "k" })
 
 local function setIfChanged(sheet, key, val)
     if sheet[key] ~= val then
@@ -706,6 +707,24 @@ end
 local function syncDerivedFieldsImpl(sheet, ndbApi)
     local ndb = ndbApi or _G.NDB
 
+    local mfSync = LAST_MF_SYNC[sheet]
+    if not mfSync then
+        mfSync = {}
+        LAST_MF_SYNC[sheet] = mfSync
+    end
+    for i = 1, 6 do
+        local itemId = tostring(sheet["mf_slot" .. i .. "_id"] or "")
+        if mfSync[i] ~= itemId then
+            mfSync[i] = itemId
+            local cat = (itemId ~= "" and itemId ~= "custom") and V20.MeritsFlawsCatalog.ITEMS[itemId] or nil
+            if cat then
+                setIfChanged(sheet, "mf_slot" .. i .. "_tipo", cat.tipo)
+                setIfChanged(sheet, "mf_slot" .. i .. "_pontos", cat.pontos)
+                setIfChanged(sheet, "mf_slot" .. i .. "_nome", cat.summary)
+            end
+        end
+    end
+
     local bgList = Bridge.collectBackgrounds(sheet, ndb)
     local mfList = Bridge.collectMeritsFlaws(sheet, ndb)
     local mfAgg = V20.BackgroundsEngine.aggregateMeritsFlaws(mfList)
@@ -747,6 +766,19 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     setIfChanged(sheet, "defeitos_bonus", mfAgg.effectiveFlawBonus)
     setIfChanged(sheet, "percepcao_mod_qualidades", mfAgg.perceptionDiffMod)
     setIfChanged(sheet, "tem_disc_adicional", mfAgg.hasAdditionalDisc)
+    setIfChanged(sheet, "tem_sono_leve", mfAgg.lightSleeper)
+    setIfChanged(sheet, "tem_sono_pesado", mfAgg.deepSleeper)
+    setIfChanged(sheet, "tem_invinculavel", mfAgg.unbondable)
+    setIfChanged(sheet, "tem_digestao_eficiente", mfAgg.efficientDigestion)
+    setIfChanged(sheet, "tem_sensivel_luz", mfAgg.lightSensitive)
+
+    local archNat = V20.ArchetypesCatalog.resolve(sheet.natureza or "")
+    local natResumo = archNat
+        and (archNat.name .. " — " .. archNat.regainSummary)
+        or (nonEmptyStr(sheet.natureza)
+            and (tostring(sheet.natureza) .. " — Recupere 1 FdV ao cumprir sua Natureza em cena (V20, p. 267).")
+            or "Selecione o Arquétipo de Natureza para consultar a condição de recuperação de FdV (V20, pp. 88-95).")
+    setIfChanged(sheet, "natureza_resumo", natResumo)
 
     if mfAgg.hugeSize then
         if not isTrue(sheet.tem_tamanho_grande) then
@@ -819,6 +851,14 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     setIfChanged(sheet, "aura_label", aura.label)
     setIfChanged(sheet, "aura_mod_dif", aura.diffMod)
 
+    local pathIdForSin = (type(sheet.moralidade_tipo) == "string" and sheet.moralidade_tipo ~= "") and sheet.moralidade_tipo or "humanidade"
+    local curMorScore = math.max(1, math.min(10, safeInt(sheet.moralidade_val, 7)))
+    local limiarSin = V20.MoralityCatalog.getSinForLevel(pathIdForSin, curMorScore)
+    setIfChanged(sheet, "pecado_limiar_atual", string.format("Pecado Limiar (Nv %d): %s", curMorScore, limiarSin))
+    local consultaLvl = math.max(1, math.min(10, safeInt(sheet.pecado_nivel_consulta, curMorScore)))
+    local consultaSin = V20.MoralityCatalog.getSinForLevel(pathIdForSin, consultaLvl)
+    setIfChanged(sheet, "pecado_consulta_texto", string.format("Nv %d: %s", consultaLvl, consultaSin))
+
     setIfChanged(sheet, "xp_disponivel", safeNonNegInt(sheet.xp_total, 0) - safeNonNegInt(sheet.xp_gasto, 0))
 
     local discList = Bridge.collectDisciplines(sheet, ndb)
@@ -855,6 +895,14 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     updateDisciplineSummaries(sheet)
     updateBloodMagicSummaries(sheet, ndb)
 
+    local maxBondStep = V20.SocialBonds.getMaxBondStep(sheet.cla_id)
+    for i = 1, 3 do
+        local goles = math.min(maxBondStep, safeNonNegInt(sheet["laco" .. i .. "_goles"], 0))
+        setIfChanged(sheet, "laco" .. i .. "_status", V20.SocialBonds.formatBondStatus(goles, maxBondStep, mfAgg.unbondable))
+    end
+    local boonSum = V20.SocialBonds.summarizeBoons(sheet)
+    setIfChanged(sheet, "favores_resumo", boonSum.summaryText)
+
     if isVamp then
         local trGoles = math.min(2, safeNonNegInt(sheet.tremere_laco_goles, 0))
         local regente = (type(sheet.tremere_regente_nome) == "string" and sheet.tremere_regente_nome ~= "")
@@ -868,7 +916,7 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
         setIfChanged(sheet, "tremere_laco_status", trStatus)
     end
 
-    -- Atualiza resumo vivo do montador de rolagem no rodapé (incluindo modificadores de fraqueza de clã)
+    -- Atualiza resumo vivo do montador de rolagem no rodapé (incluindo modificadores de fraqueza de clã e teto diurno)
     local rAttrId = sheet.roll_attr_id or "attr_percepcao"
     local rHabId = (sheet.roll_hab_id ~= "" and sheet.roll_hab_id ~= "none") and sheet.roll_hab_id or nil
     local rAttr = Bridge.resolvePoolTrait(sheet, rAttrId, cMods)
@@ -886,6 +934,9 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
         habId = rHabId,
         activeBuffs = Bridge.deserializeBuffs(sheet),
         setita_luz_forte = sheet.setita_luz_forte,
+        sob_luz_forte = sheet.sob_luz_forte,
+        tem_sensivel_luz = mfAgg.lightSensitive,
+        cena_diurna = sheet.cena_diurna,
         lasombra_vigiado_espelhos = sheet.lasombra_vigiado_espelhos,
         caitiff_estigma_ativo = sheet.caitiff_estigma_ativo,
         tzimisce_dias_sem_terra = sheet.tzimisce_dias_sem_terra,
@@ -910,15 +961,25 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     elseif cwPreview.poolDivisor and cwPreview.poolDivisor > 1 and previewPool >= 1 then
         previewPool = math.max(1, math.floor(previewPool / cwPreview.poolDivisor))
     end
+    local dayPreview = V20.WillpowerMorality.applyDaytimeCap(previewPool, {
+        isVampire = isVamp,
+        cena_diurna = sheet.cena_diurna,
+        moralidade_val = sheet.moralidade_val,
+        lightSleeper = mfAgg.lightSleeper,
+        ritual_frescor_tarde = sheet.ritual_frescor_tarde,
+    })
+    previewPool = dayPreview.cappedPool
+    local dayTag = dayPreview.wasCapped and " [☀️ Diurno]" or ""
     local habPart = rHab.label and string.format(" + %s (%d)", rHab.label, rHab.val) or ""
     setIfChanged(sheet, "roll_equacao_resumo", string.format(
-        "%s (%d)%s + Bônus (%d) - Ferim. (%d) = %dd10 | Dif %d",
+        "%s (%d)%s + Bônus (%d) - Ferim. (%d) = %dd10%s | Dif %d",
         rAttr.label or "Atributo",
         rAttr.val,
         habPart,
         extra,
         wPen,
         previewPool,
+        dayTag,
         previewDiff
     ))
 end
@@ -953,12 +1014,15 @@ local TEMP_RESOURCE_FIELDS = {
     dano_agravado = true,
     em_torpor = true,
     morte_final = true,
+    cena_diurna = true,
+    ritual_frescor_tarde = true,
 }
 
 local function isTemporaryResourceField(field)
     if type(field) ~= "string" then return false end
     if TEMP_RESOURCE_FIELDS[field] then return true end
-    if field:match("^municao_") or field:match("_municao$") then return true end
+    if field:match("^municao_") or field:match("_municao$") or field:match("_municao_atual$") then return true end
+    if field:match("^laco[1-3]_goles$") then return true end
     return false
 end
 
@@ -1228,6 +1292,9 @@ function Bridge.rollFromSheet(sheet, opts, firecastApi, dialogsApi)
             habId = resolvedHabId,
             activeBuffs = Bridge.deserializeBuffs(sheet),
             setita_luz_forte = sheet.setita_luz_forte,
+            sob_luz_forte = sheet.sob_luz_forte,
+            tem_sensivel_luz = sheet.tem_sensivel_luz,
+            cena_diurna = sheet.cena_diurna,
             lasombra_vigiado_espelhos = sheet.lasombra_vigiado_espelhos,
             caitiff_estigma_ativo = sheet.caitiff_estigma_ativo,
             tzimisce_dias_sem_terra = sheet.tzimisce_dias_sem_terra,
@@ -1274,6 +1341,22 @@ function Bridge.rollFromSheet(sheet, opts, firecastApi, dialogsApi)
         end
         for _, w in ipairs(cwMods.warnings or {}) do
             table.insert(poolInfo.warnings, w)
+        end
+    end
+
+    if not isTrue(opts.bypassDaytimeCap) then
+        local dayCap = V20.WillpowerMorality.applyDaytimeCap(poolInfo.pool, {
+            isVampire = Bridge.isVampireSheet(sheet),
+            cena_diurna = sheet.cena_diurna,
+            moralidade_val = sheet.moralidade_val,
+            lightSleeper = sheet.tem_sono_leve,
+            ritual_frescor_tarde = sheet.ritual_frescor_tarde,
+        })
+        if dayCap.wasCapped then
+            poolInfo.pool = dayCap.cappedPool
+            if dayCap.note then
+                table.insert(poolInfo.warnings, dayCap.note)
+            end
         end
     end
 
@@ -1544,6 +1627,8 @@ function Bridge.awakenNightly(sheet, firecastApi, dialogsApi)
     })
     sheet.sangue_atual = res.newState.currentBlood
     sheet.sangue_gasto_turno = 0
+    sheet.cena_diurna = false
+    sheet.ritual_frescor_tarde = false
     if not res.ok and Bridge.isVampireSheet(sheet) then
         sheet.em_torpor = true
     end
@@ -1638,7 +1723,9 @@ function Bridge.applyDamage(sheet, amount, damageType, opts, firecastApi, dialog
     local solarExtra = 0
     if isVamp and qty > 0 and isSolar then
         dtype = "aggravated"
-        solarExtra = V20.ClanWeaknesses.computeSolarExtraDamage(sheet.cla_id, qty, true)
+        solarExtra = V20.ClanWeaknesses.computeSolarExtraDamage(sheet.cla_id, qty, true, {
+            lightSensitive = isTrue(sheet.tem_sensivel_luz),
+        })
     end
     local totalQty = qty + solarExtra
     local huge = isTrue(sheet.tem_tamanho_grande) or V20.BackgroundsEngine.aggregateMeritsFlaws(Bridge.collectMeritsFlaws(sheet)).hugeSize
@@ -1762,6 +1849,7 @@ function Bridge.rollFrenzy(sheet, stimulusDiff, firecastApi, dialogsApi)
         rawPool = check.pool,
         difficulty = check.difficulty,
         ignoreWoundPenalty = true,
+        bypassDaytimeCap = true,
         forbidWillpower = (not check.canAvoidWithWillpower),
         extraNotes = check.notes,
         label = "Frenesi (" .. vLabel .. ")",
@@ -1776,6 +1864,7 @@ function Bridge.rollRotschreck(sheet, stimulusDiff, firecastApi, dialogsApi)
         rawPool = check.pool,
         difficulty = check.difficulty,
         ignoreWoundPenalty = true,
+        bypassDaytimeCap = true,
         label = "Rötschreck (Coragem)",
     }, firecastApi, dialogsApi)
 end
@@ -1783,12 +1872,24 @@ end
 function Bridge.rollDegeneration(sheet, firecastApi, dialogsApi)
     Bridge.syncDerivedFields(sheet)
     local check = V20.WillpowerMorality.prepareDegenerationCheck(sheet)
+    local notes = nil
+    if type(check.sinText) == "string" and check.sinText ~= "" then
+        notes = { string.format("Pecado Nv %d: %s", safeInt(check.sinLevel, 7), check.sinText) }
+    end
     return Bridge.rollFromSheet(sheet, {
         rawPool = check.pool,
         difficulty = check.difficulty,
         ignoreWoundPenalty = true,
         forbidWillpower = true,
+        bypassDaytimeCap = true,
+        extraNotes = notes,
         label = "Degeneração (" .. check.virtueUsed .. ")",
+        onEvaluated = function(evalRes)
+            if evalRes.totalSuccesses <= 0 then
+                return "⚠️ Falha na Degeneração: perde 1 ponto de Moralidade (se houve botch, teste contra Perturbação — V20, p. 309)!"
+            end
+            return nil
+        end,
     }, firecastApi, dialogsApi)
 end
 
@@ -1817,6 +1918,7 @@ function Bridge.rollSoak(sheet, damageType, firecastApi, dialogsApi)
         difficulty = soak.difficulty,
         ignoreWoundPenalty = true,
         forbidWillpower = true,
+        bypassDaytimeCap = true,
         label = "Absorção (" .. dtype .. ")",
     }, fc, dlg)
 end
@@ -1893,11 +1995,13 @@ function Bridge.huntWithHerdDomain(sheet, opts, firecastApi, dialogsApi)
         label = "Caça / Alimentação",
         onEvaluated = function(evalRes)
             if gainBlood and evalRes.totalSuccesses > 0 and Bridge.isVampireSheet(sheet) then
-                local g = V20.Blood.gain(Bridge.sheetToEngineState(sheet), evalRes.totalSuccesses)
+                local bonusDig = isTrue(sheet.tem_digestao_eficiente) and math.floor(evalRes.totalSuccesses / 2) or 0
+                local g = V20.Blood.gain(Bridge.sheetToEngineState(sheet), evalRes.totalSuccesses + bonusDig)
                 sheet.sangue_atual = g.newState.currentBlood
                 sheet.sangue_fraco_usado = g.newState.thinBloodUsed
                 Bridge.syncDerivedFields(sheet)
-                local note = string.format("+%d Vitae absorvida -> %d/%d", safeInt(g.added, 0), safeInt(sheet.sangue_atual, 0), safeInt(sheet.sangue_max, 10))
+                local digTxt = (bonusDig > 0) and string.format(" [Digestão Eficiente +%d]", bonusDig) or ""
+                local note = string.format("+%d Vitae absorvida%s -> %d/%d", safeInt(g.added, 0), digTxt, safeInt(sheet.sangue_atual, 0), safeInt(sheet.sangue_max, 10))
                 if sheet.cla_id == "giovanni" then
                     local kiss = V20.ClanWeaknesses.computeGiovanniKissDamage(evalRes.totalSuccesses)
                     local fatalTxt = kiss.fatalRisk and " — CHOQUE/MORTE DO RECIPIENTE!" or ""
@@ -1960,11 +2064,13 @@ function Bridge.rollAllyOrRetainer(sheet, slotIdx, firecastApi, dialogsApi)
         difficulty = 6,
         ignoreWoundPenalty = true,
         skipClanWeakness = true,
+        bypassDaytimeCap = true,
         label = "Ação de " .. name,
     }, firecastApi, dialogsApi)
 end
 
 function Bridge.rollWeaponAttack(sheet, slotIdx, firecastApi, dialogsApi)
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
     Bridge.syncDerivedFields(sheet)
     local wName = sheet["arma" .. slotIdx .. "_nome"]
     if type(wName) ~= "string" or wName == "" then wName = "Ataque #" .. tostring(slotIdx) end
@@ -1973,12 +2079,31 @@ function Bridge.rollWeaponAttack(sheet, slotIdx, firecastApi, dialogsApi)
     local diff = safeInt(sheet["arma" .. slotIdx .. "_dif"], 6)
     local dmg = safeInt(sheet["arma" .. slotIdx .. "_dano"], 2)
     local dtype = sheet["arma" .. slotIdx .. "_tipo"] or "bashing"
-    return Bridge.rollFromSheet(sheet, {
+    local capAmmo = safeNonNegInt(sheet["arma" .. slotIdx .. "_municao_max"], 0)
+    local stOverride = isTrue(sheet.narrador_override) and Bridge.isStoryteller(sheet, fc)
+    local ammoNote = nil
+    local nextAmmoAfterShot = nil
+    if isTrue(sheet.cmb_consumir_municao) and habId == "hab_armas_fogo" and capAmmo > 0 then
+        local curAmmo = safeNonNegInt(sheet["arma" .. slotIdx .. "_municao_atual"], 0)
+        local amCheck = V20.CombatManeuvers.resolveAmmoCost("single_shot", curAmmo, capAmmo)
+        if not amCheck.ok and not stOverride then
+            dlg.showMessage(amCheck.error)
+            return { ok = false, error = amCheck.error }
+        end
+        nextAmmoAfterShot = amCheck.remaining
+        ammoNote = string.format("Munição: %d/%d", nextAmmoAfterShot, capAmmo)
+    end
+    local res = Bridge.rollFromSheet(sheet, {
         attrId = attrId,
         habId = habId,
         difficulty = diff,
+        extraNotes = ammoNote and { ammoNote } or nil,
         label = string.format("Ataque: %s (Dano base %d %s)", wName, dmg, dtype),
-    }, firecastApi, dialogsApi)
+    }, fc, dlg)
+    if res and res.ok ~= false and nextAmmoAfterShot ~= nil then
+        sheet["arma" .. slotIdx .. "_municao_atual"] = nextAmmoAfterShot
+    end
+    return res
 end
 
 function Bridge.executeCombatManeuver(sheet, opts, firecastApi, dialogsApi)
@@ -2034,6 +2159,8 @@ function Bridge.executeCombatManeuver(sheet, opts, firecastApi, dialogsApi)
             dano = tonumber(sheet["arma" .. weaponSlot .. "_dano"]),
             tipo = sheet["arma" .. weaponSlot .. "_tipo"],
             municao = sheet["arma" .. weaponSlot .. "_municao"],
+            municao_atual = tonumber(sheet["arma" .. weaponSlot .. "_municao_atual"]),
+            municao_max = tonumber(sheet["arma" .. weaponSlot .. "_municao_max"]),
         }
     end
 
@@ -2108,6 +2235,7 @@ function Bridge.executeCombatManeuver(sheet, opts, firecastApi, dialogsApi)
         weaponAggravated = weaponAgg,
         emFrenesi = isTrue(sheet.em_frenesi),
         ignoreWoundPenalty = ignoreWound,
+        enforceAmmo = (opts.enforceAmmo ~= nil) and isTrue(opts.enforceAmmo) or isTrue(sheet.cmb_consumir_municao),
         storytellerOverride = stOverride,
     })
 
@@ -2168,6 +2296,9 @@ function Bridge.executeCombatManeuver(sheet, opts, firecastApi, dialogsApi)
     }, fc, dlg)
 
     if res and res.ok ~= false then
+        if prep.ammoRemaining ~= nil and opts.weapon == nil then
+            sheet["arma" .. weaponSlot .. "_municao_atual"] = prep.ammoRemaining
+        end
         if prep.consumeCelerityAction then
             sheet.rapidez_acoes_extras = math.max(0, safeNonNegInt(sheet.rapidez_acoes_extras, 0) - 1)
         end
@@ -2205,6 +2336,7 @@ function Bridge.rollPendingCombatDamage(sheet, firecastApi, dialogsApi)
         ignoreWoundPenalty = true,
         forbidWillpower = true,
         skipClanWeakness = true,
+        bypassDaytimeCap = true,
         allowZeroPoolWithAuto = true,
         label = string.format("Dano Encadeado (%s — %s)", mName, dtype),
         onEvaluated = function(evalRes)
@@ -3362,6 +3494,14 @@ function Bridge.castCatalogRitual(sheet, ritualId, firecastApi, dialogsApi)
             label = res.rollSpec.powerName,
             spendWillpower = false,
             extraNotes = (res.rollSpec.diffHint and res.rollSpec.diffHint ~= "") and { res.rollSpec.diffHint } or nil,
+            onEvaluated = function(evalRes)
+                if rid == "thau_rit_1_wake_fresheness" and evalRes.totalSuccesses > 0 then
+                    sheet.ritual_frescor_tarde = true
+                    Bridge.syncDerivedFields(sheet)
+                    return "☀️ Despertar com o Frescor da Tarde ativo até o próximo anoitecer (isenta teto diurno de Moralidade; V20, p. 233)!"
+                end
+                return nil
+            end,
         }, fc, dlg)
     end
     return res
@@ -3412,6 +3552,232 @@ function Bridge.castCustomRitual(sheet, firecastApi, dialogsApi)
         }, fc, dlg)
     end
     return res
+end
+
+function Bridge.recoverWillpowerByNature(sheet, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    Bridge.syncDerivedFields(sheet)
+    local res = V20.WillpowerMorality.recoverWillpowerByNature({
+        natureza = sheet.natureza,
+        fdv_temp = sheet.fdv_temp,
+        fdv_perm = sheet.fdv_perm,
+    })
+    if not res.ok then
+        dlg.showMessage(res.error or "Força de Vontade temporária já está no máximo.")
+        return res
+    end
+    sheet.fdv_temp = res.newState.fdv_temp
+    Bridge.syncDerivedFields(sheet)
+    Bridge.notify(
+        sheet,
+        string.format("🔥 [%s] Recuperou +1 FdV Temporária pela Natureza (%s) -> %d/%d | %s",
+            sheet.nome or "Personagem",
+            res.archetypeName or "Natureza",
+            safeInt(sheet.fdv_temp, 0),
+            safeInt(sheet.fdv_perm, 5),
+            res.regainSummary or ""
+        ),
+        fc,
+        dlg
+    )
+    return res
+end
+
+function Bridge.recordBloodBondDrink(sheet, slotIdx, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    Bridge.syncDerivedFields(sheet)
+    local idx = math.max(1, math.min(3, safeInt(slotIdx, 1)))
+    local stOverride = isTrue(sheet.narrador_override) and Bridge.isStoryteller(sheet, fc)
+    local snap = {
+        cla_id = sheet.cla_id,
+        unbondable = isTrue(sheet.tem_invinculavel),
+        storytellerOverride = stOverride,
+    }
+    for j = 1, 3 do
+        snap["laco" .. j .. "_regente"] = sheet["laco" .. j .. "_regente"]
+        snap["laco" .. j .. "_goles"] = sheet["laco" .. j .. "_goles"]
+    end
+    local res = V20.SocialBonds.recordDrink(snap, idx, { storytellerOverride = stOverride })
+    if not res.ok then
+        dlg.showMessage(res.error or "Não foi possível registrar gole de Laço de Sangue.")
+        return res
+    end
+    sheet["laco" .. idx .. "_goles"] = res.step
+    if sheet.cla_id == "tremere" and idx == 1 then
+        sheet.tremere_laco_goles = res.step
+        if nonEmptyStr(sheet.laco1_regente) then
+            sheet.tremere_regente_nome = sheet.laco1_regente
+        end
+    end
+    Bridge.syncDerivedFields(sheet)
+    local reg = nonEmptyStr(sheet["laco" .. idx .. "_regente"]) and (" com " .. sheet["laco" .. idx .. "_regente"]) or ""
+    Bridge.notify(
+        sheet,
+        string.format("🍷 [%s] Laço de Sangue #%d%s -> %s",
+            sheet.nome or "Personagem",
+            idx,
+            reg,
+            sheet["laco" .. idx .. "_status"] or string.format("%d/%d", res.step, res.maxStep)
+        ),
+        fc,
+        dlg
+    )
+    return res
+end
+
+function Bridge.decayBloodBond(sheet, slotIdx, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    Bridge.syncDerivedFields(sheet)
+    local idx = math.max(1, math.min(3, safeInt(slotIdx, 1)))
+    local res = V20.SocialBonds.decayBond({
+        cla_id = sheet.cla_id,
+        fdv_perm = sheet.fdv_perm,
+        unbondable = isTrue(sheet.tem_invinculavel),
+        ["laco" .. idx .. "_goles"] = sheet["laco" .. idx .. "_goles"],
+    }, idx)
+    sheet["laco" .. idx .. "_goles"] = res.step
+    if sheet.cla_id == "tremere" and idx == 1 then
+        sheet.tremere_laco_goles = res.step
+    end
+    Bridge.syncDerivedFields(sheet)
+    Bridge.notify(
+        sheet,
+        string.format("⏳ [%s] Decaimento de Laço #%d (-1 nível após %d meses sem provar; V20, p. 288) -> %s",
+            sheet.nome or "Personagem",
+            idx,
+            res.monthsPerDecay,
+            sheet["laco" .. idx .. "_status"] or tostring(res.step)
+        ),
+        fc,
+        dlg
+    )
+    return res
+end
+
+function Bridge.toggleBoonSettled(sheet, slotIdx, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    Bridge.syncDerivedFields(sheet)
+    local idx = math.max(1, math.min(4, safeInt(slotIdx, 1)))
+    local res = V20.SocialBonds.toggleBoonSettled(sheet, idx)
+    sheet["favor" .. idx .. "_status"] = res.status
+    Bridge.syncDerivedFields(sheet)
+    Bridge.notify(sheet, res.announcement, fc, dlg)
+    return res
+end
+
+function Bridge.rollDaytimeAwakening(sheet, crisisDiff, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    if type(crisisDiff) == "table" then
+        dialogsApi = firecastApi
+        firecastApi = crisisDiff
+        crisisDiff = nil
+    end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    Bridge.syncDerivedFields(sheet)
+    sheet.cena_diurna = true
+    local diff = safeInt(crisisDiff ~= nil and crisisDiff or sheet.despertar_diurno_dif, 8)
+    local check = V20.WillpowerMorality.prepareDaytimeAwakeningCheck({
+        isVampire = Bridge.isVampireSheet(sheet),
+        moralidade_val = sheet.moralidade_val,
+        lightSleeper = isTrue(sheet.tem_sono_leve),
+        deepSleeper = isTrue(sheet.tem_sono_pesado),
+        ritual_frescor_tarde = isTrue(sheet.ritual_frescor_tarde),
+    }, diff)
+    Bridge.syncDerivedFields(sheet)
+
+    if check.instantAwake then
+        local msg = string.format("☀️ [%s] %s", sheet.nome or "Personagem", check.notes[1] or "Despertar diurno imediato!")
+        Bridge.notify(sheet, msg, fc, dlg)
+        return { ok = true, instantAwake = true, message = msg }
+    end
+
+    return Bridge.rollFromSheet(sheet, {
+        rawPool = check.pool,
+        difficulty = check.difficulty,
+        ignoreWoundPenalty = true,
+        forbidWillpower = true,
+        skipClanWeakness = true,
+        bypassDaytimeCap = true,
+        extraNotes = check.notes,
+        label = "Despertar Diurno (Moralidade)",
+        onEvaluated = function(evalRes)
+            return V20.WillpowerMorality.describeDaytimeAwakeDuration(evalRes.totalSuccesses)
+        end,
+    }, fc, dlg)
+end
+
+function Bridge.applyWeaponPreset(sheet, slotIdx, presetId, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    local idx = math.max(1, math.min(4, safeInt(slotIdx ~= nil and slotIdx or sheet.preset_arma_slot, 1)))
+    local wid = (type(presetId) == "string" and presetId ~= "") and presetId or (sheet.preset_arma_id or "pistol_light")
+    local w = V20.EquipmentCatalog.WEAPONS[wid]
+    if not w then
+        local err = "Preset de arma não encontrado no catálogo V20."
+        dlg.showMessage(err)
+        return { ok = false, error = err }
+    end
+    sheet["arma" .. idx .. "_nome"] = w.name
+    sheet["arma" .. idx .. "_attr"] = w.attr
+    sheet["arma" .. idx .. "_hab"] = w.hab
+    sheet["arma" .. idx .. "_dif"] = w.dif
+    sheet["arma" .. idx .. "_dano"] = w.dano
+    sheet["arma" .. idx .. "_tipo"] = w.tipo
+    sheet["arma" .. idx .. "_municao"] = w.notas
+    sheet["arma" .. idx .. "_municao_atual"] = w.ammoMax
+    sheet["arma" .. idx .. "_municao_max"] = w.ammoMax
+    Bridge.syncDerivedFields(sheet)
+    Bridge.notify(
+        sheet,
+        string.format("🔫 [%s] Equipou %s no Slot #%d (%s)", sheet.nome or "Personagem", w.name, idx, w.summary),
+        fc,
+        dlg
+    )
+    return { ok = true, slot = idx, weapon = w }
+end
+
+function Bridge.applyArmorPreset(sheet, armorId, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    local aid = (type(armorId) == "string" and armorId ~= "") and armorId or (sheet.preset_armadura_id or "none")
+    local arm = V20.EquipmentCatalog.ARMORS[aid]
+    if not arm then
+        local err = "Preset de armadura não encontrado no catálogo V20."
+        dlg.showMessage(err)
+        return { ok = false, error = err }
+    end
+    sheet.armadura_absorcao = arm.soak
+    sheet.armadura_penalidade = arm.penalty
+    sheet.armadura_nome = arm.name
+    Bridge.syncDerivedFields(sheet)
+    Bridge.notify(
+        sheet,
+        string.format("🛡️ [%s] Armadura definida: %s (%s)", sheet.nome or "Personagem", arm.name, arm.summary),
+        fc,
+        dlg
+    )
+    return { ok = true, armor = arm }
+end
+
+function Bridge.reloadWeaponSlot(sheet, slotIdx, firecastApi, dialogsApi)
+    if type(sheet) ~= "table" then return { ok = false } end
+    local fc, dlg = getFirecastAndDialogs(firecastApi, dialogsApi)
+    local idx = math.max(1, math.min(4, safeInt(slotIdx, 1)))
+    local cap = safeNonNegInt(sheet["arma" .. idx .. "_municao_max"], 0)
+    sheet["arma" .. idx .. "_municao_atual"] = cap
+    Bridge.syncDerivedFields(sheet)
+    local wName = nonEmptyStr(sheet["arma" .. idx .. "_nome"]) and sheet["arma" .. idx .. "_nome"] or ("Arma #" .. idx)
+    Bridge.notify(
+        sheet,
+        string.format("🔄 [%s] Recarregou %s (%d/%d).", sheet.nome or "Personagem", wName, cap, cap),
+        fc,
+        dlg
+    )
+    return { ok = true, slot = idx, ammo = cap }
 end
 
 _G.V20Bridge = Bridge

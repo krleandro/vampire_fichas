@@ -1955,6 +1955,131 @@ ghoulFull.disc_slot4_id = "auspex"
 ghoulFull.disc_slot4_nivel = 0
 local gXp2 = Bridge.submitOrApproveXP(ghoulFull, "submit", { field = "disc_slot4_nivel", costCategory = "carnical_fora" }, nil, captureFirecast, mockDialogs)
 assert(gXp2.ok == true and ghoulFull.disc_slot4_nivel == 1 and ghoulFull.xp_gasto == 26, "Nova Disciplina de Carniçal deve custar 20 XP (6+20=26)")
+
+-- 2.26 Onda 2 (v1.0.5) — Lacunas de Conteúdo V20: Laços/Favores, Cena Diurna, 65+ Qualidades, 41 Arquétipos, 14 Trilhas/Pecados e Presets/Munição
+local wave2Sheet = {
+    nome = "[TESTE_E2E] Elena V20 Completa",
+    cla_id = "tremere",
+    is_vampire = true,
+    geracao_base = 11,
+    sangue_atual = 4,
+    fdv_perm = 7,
+    fdv_temp = 5,
+    moralidade_tipo = "humanidade",
+    moralidade_val = 4,
+    virtude1_tipo = "consciencia", virtude1_val = 3,
+    virtude2_tipo = "autocontrole", virtude2_val = 3,
+    virtude3_val = 4,
+    natureza = "survivor",
+    comportamento = "gallant",
+    attr_destreza = 4,
+    attr_inteligencia = 4,
+    attr_percepcao = 3,
+    hab_armas_fogo = 4,
+    hab_ocultismo = 4,
+    hab_manha = 3,
+    disc_slot1_id = "thaumaturgy",
+    disc_slot1_nivel = 2,
+    laco1_regente = "[TESTE_E2E] Lote Ruby #07",
+    laco1_goles = 0,
+    laco2_regente = "[TESTE_E2E] Príncipe",
+    laco2_goles = 0,
+    favor1_tipo = "maior",
+    favor1_direcao = "devo",
+    favor1_alvo = "[TESTE_E2E] Harpia Maeve",
+    favor1_status = "aberto",
+}
+Bridge.syncDerivedFields(wave2Sheet)
+
+-- (a) Arquétipos + Recuperação de +1 FdV pela Natureza
+assert(tostring(wave2Sheet.natureza_resumo):find("Sobrevivente") ~= nil, "natureza_resumo deve detalhar o arquétipo selecionado")
+local wpRec = Bridge.recoverWillpowerByNature(wave2Sheet, captureFirecast, mockDialogs)
+assert(wpRec.ok == true and wave2Sheet.fdv_temp == 6, "recoverWillpowerByNature deve somar +1 FdV Temp")
+
+-- (b) Laços de Sangue universais (Tremere 2 goles, bloqueio de 2º laço completo, decaimento e Invinculável) + Favores
+local b1 = Bridge.recordBloodBondDrink(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(b1.ok == true and wave2Sheet.laco1_goles == 1 and b1.fullBond == false)
+local b2 = Bridge.recordBloodBondDrink(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(b2.ok == true and wave2Sheet.laco1_goles == 2 and b2.fullBond == true and wave2Sheet.tremere_laco_goles == 2)
+local bBlocked = Bridge.recordBloodBondDrink(wave2Sheet, 2, captureFirecast, mockDialogs)
+assert(bBlocked.ok == false and wave2Sheet.laco2_goles == 0, "Laço completo ativo deve bloquear novo vínculo concorrente")
+local bDec = Bridge.decayBloodBond(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(bDec.ok == true and wave2Sheet.laco1_goles == 1)
+
+wave2Sheet.mf_slot1_id = "unbondable"
+wave2Sheet.mf_slot1_ativo = true
+Bridge.syncDerivedFields(wave2Sheet)
+assert(wave2Sheet.tem_invinculavel == true and wave2Sheet.mf_slot1_pontos == 5)
+local bUnb = Bridge.recordBloodBondDrink(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(bUnb.ok == false, "Invinculável deve bloquear recordBloodBondDrink")
+wave2Sheet.mf_slot1_id = ""
+Bridge.syncDerivedFields(wave2Sheet)
+
+local boonRes = Bridge.toggleBoonSettled(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(boonRes.ok == true and wave2Sheet.favor1_status == "quitado" and tostring(wave2Sheet.favores_resumo):find("1 quitado") ~= nil)
+
+-- (c) Cena Diurna (teto de dados pela Moralidade = 4), Despertar Diurno, Ritual Frescor da Tarde e limpeza no Despertar Noturno
+wave2Sheet.cena_diurna = true
+Bridge.syncDerivedFields(wave2Sheet)
+nextFaces = { 8, 7, 6, 5 }
+Bridge.rollFromSheet(wave2Sheet, { attrId = "attr_destreza", habId = "hab_armas_fogo", difficulty = 6 }, captureFirecast, mockDialogs)
+assert(lastRolledExpr == "4d10", "Cena Diurna deve limitar parada 8d10 à Moralidade 4d10, obteve: " .. tostring(lastRolledExpr))
+
+nextFaces = { 9, 8, 7, 6 }
+local dayAwk = Bridge.rollDaytimeAwakening(wave2Sheet, 8, captureFirecast, mockDialogs)
+assert(dayAwk.ok == true and sentMessages[#sentMessages]:find("turno") ~= nil)
+
+nextFaces = { 9, 8, 7, 6 }
+local wakeRit = Bridge.castCatalogRitual(wave2Sheet, "thau_rit_1_wake_fresheness", captureFirecast, mockDialogs)
+assert(wakeRit.ok == true and wave2Sheet.ritual_frescor_tarde == true, "Conjurar Frescor da Tarde com sucesso deve ativar ritual_frescor_tarde")
+nextFaces = { 8, 7, 6, 5, 4, 9, 8, 7 }
+Bridge.rollFromSheet(wave2Sheet, { attrId = "attr_destreza", habId = "hab_armas_fogo", difficulty = 6 }, captureFirecast, mockDialogs)
+assert(lastRolledExpr == "8d10", "Frescor da Tarde ativo deve isentar o teto diurno de Moralidade, obteve: " .. tostring(lastRolledExpr))
+
+Bridge.awakenNightly(wave2Sheet, captureFirecast, mockDialogs)
+assert(wave2Sheet.cena_diurna == false and wave2Sheet.ritual_frescor_tarde == false, "Despertar Noturno deve encerrar Cena Diurna e Frescor da Tarde")
+
+-- (d) Digestão Eficiente na caça (+1 vitae a cada 2 pontos) e Sensível à Luz no dano solar
+wave2Sheet.mf_slot2_id = "efficient_digestion"
+wave2Sheet.mf_slot2_ativo = true
+wave2Sheet.mf_slot3_id = "light_sensitive"
+wave2Sheet.mf_slot3_ativo = true
+wave2Sheet.sangue_atual = 3
+Bridge.syncDerivedFields(wave2Sheet)
+nextFaces = { 9, 8, 7, 6, 2, 2 }
+Bridge.huntWithHerdDomain(wave2Sheet, {}, captureFirecast, mockDialogs)
+assert(wave2Sheet.sangue_atual == 9, "Digestão Eficiente com 4 sucessos na caça deve somar 4 + 2 = 6 vitae (3 -> 9), obteve: " .. tostring(wave2Sheet.sangue_atual))
+
+wave2Sheet.dano_aggravado = 0
+Bridge.applyDamage(wave2Sheet, 2, "aggravated", { isSolar = true }, captureFirecast, mockDialogs)
+assert(wave2Sheet.dano_aggravado == 4, "Sensível à Luz deve dobrar 2 níveis solares para 4 Agravados, obteve: " .. tostring(wave2Sheet.dano_aggravado))
+wave2Sheet.dano_aggravado = 0
+wave2Sheet.dano_agravado = 0
+
+-- (e) 14 Trilhas & Hierarquia de Pecados (Trilha de Caim)
+wave2Sheet.moralidade_tipo = "caim"
+wave2Sheet.moralidade_val = 5
+Bridge.syncDerivedFields(wave2Sheet)
+assert(wave2Sheet.virtude1_tipo == "conviccao" and wave2Sheet.virtude2_tipo == "instinto")
+assert(tostring(wave2Sheet.pecado_limiar_atual):find("diablerizar") ~= nil, "pecado_limiar_atual deve exibir pecado nv 5 da Trilha de Caim")
+
+-- (f) Presets de Armas & Armaduras V20 + Consumo Automático de Munição e Recarga
+local eqW = Bridge.applyWeaponPreset(wave2Sheet, 1, "smg_large", captureFirecast, mockDialogs)
+assert(eqW.ok == true and wave2Sheet.arma1_dano == 4 and wave2Sheet.arma1_municao_atual == 31 and wave2Sheet.arma1_municao_max == 31)
+local eqA = Bridge.applyArmorPreset(wave2Sheet, "class_3", captureFirecast, mockDialogs)
+assert(eqA.ok == true and wave2Sheet.armadura_absorcao == 3 and wave2Sheet.armadura_penalidade == 1)
+
+wave2Sheet.cmb_consumir_municao = true
+nextFaces = { 9, 8, 7, 6, 5, 4, 3, 2, 9 }
+local burstShot = Bridge.executeCombatManeuver(wave2Sheet, { maneuverId = "three_round_burst", weaponSlot = 1 }, captureFirecast, mockDialogs)
+assert(burstShot.ok == true and wave2Sheet.arma1_municao_atual == 28, "Rajada de 3 tiros deve descontar 3 balas (31 -> 28)")
+
+wave2Sheet.arma1_municao_atual = 1
+local emptyBurst = Bridge.executeCombatManeuver(wave2Sheet, { maneuverId = "three_round_burst", weaponSlot = 1 }, captureFirecast, mockDialogs)
+assert(emptyBurst.ok == false and wave2Sheet.arma1_municao_atual == 1, "Rajada sem 3 balas deve ser bloqueada")
+
+local relRes = Bridge.reloadWeaponSlot(wave2Sheet, 1, captureFirecast, mockDialogs)
+assert(relRes.ok == true and wave2Sheet.arma1_municao_atual == 31, "reloadWeaponSlot deve restaurar pente completo 31/31")
 ''' )
         run_lua_file(lua_probe)
     finally:
@@ -2032,6 +2157,12 @@ assert(gXp2.ok == true and ghoulFull.disc_slot4_nivel == 1 and ghoulFull.xp_gast
             assert f"'{c_fld}'" in dl_15_blob, f"Campo '{c_fld}' ausente nos <dataLink> raiz de {rel_15}"
         assert "'roll_usar_aura'" in dl_15_blob, f"Campo 'roll_usar_aura' ausente nos <dataLink> de {rel_15}"
         assert "chkRollUsarAura" in names_15, f"Controle 'chkRollUsarAura' ausente em {rel_15}"
+        assert "cmbNatureza" in names_15 and "cmbComportamento" in names_15, f"Seletores de Arquétipos V20 ausentes em {rel_15}"
+        assert "btnRecuperarFdvNatureza" in names_15, f"Botão btnRecuperarFdvNatureza ausente em {rel_15}"
+        assert "btnLacoGole1" in names_15 and "btnFavorQuitar1" in names_15, f"Rastreador de Laços/Favores ausente em {rel_15}"
+        assert "cmbPresetArmaId" in names_15 and "cmbPresetArmaduraId" in names_15 and "chkConsumirMunicao" in names_15, (
+            f"Controles de Presets de Armas/Armaduras e Munição ausentes em {rel_15}"
+        )
         assert "cmbHabExtraCat1" in names_15 and "cmbHabExtraCat4" in names_15, f"Seletor de categoria de Hab. Secundária ausente em {rel_15}"
         footer_attr_combos = [el for el in root_15.iter("comboBox") if el.attrib.get("field") == "roll_attr_id"]
         assert len(footer_attr_combos) == 1 and "'attr_fdv_temp_ref'" in footer_attr_combos[0].attrib.get("values", ""), (
@@ -2039,6 +2170,13 @@ assert(gXp2.ok == true and ghoulFull.disc_slot4_nivel == 1 and ghoulFull.xp_gast
         )
         if rel_15 != "Sheets/frmMortal.lfm":
             assert "'em_torpor'" in dl_15_blob and "chkEmTorpor" in names_15, f"Controle/campo em_torpor ausente em {rel_15}"
+            assert "'cena_diurna'" in dl_15_blob and "chkCenaDiurna" in names_15 and "btnDespertarDiurno" in names_15, (
+                f"Controles de Cena Diurna / Despertar Diurno ausentes em {rel_15}"
+            )
+            path_combos = [el for el in root_15.iter("comboBox") if el.attrib.get("name") == "cmbMoralidadeTipo"]
+            assert len(path_combos) == 1 and "'caim'" in path_combos[0].attrib.get("values", "") and "'lilith'" in path_combos[0].attrib.get("values", ""), (
+                f"Trilhas expandidas (Caim, Lilith, etc.) ausentes em cmbMoralidadeTipo ({rel_15})"
+            )
         else:
             assert "edtFreebieDisciplines" in names_15 and "'freebie_disciplines'" in dl_15_blob, (
                 "edtFreebieDisciplines (Bônus Disc Carniçal) ausente em Sheets/frmMortal.lfm"
@@ -3018,6 +3156,9 @@ assert(#asyncChatLog == 1, "Boletim de batchEndScene deve ser enviado dentro do 
     finally:
         import shutil
         shutil.rmtree(sandbox_lfm_dir, ignore_errors=True)
+        out_root = os.path.join(ROOT, "output")
+        if os.path.isdir(out_root) and not os.listdir(out_root):
+            shutil.rmtree(out_root, ignore_errors=True)
 
 
 if __name__ == "__main__":

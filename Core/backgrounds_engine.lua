@@ -101,6 +101,11 @@ function BgEngine.aggregateMeritsFlaws(itemsList)
     local percDiffMod = 0
     local hasAddDisc = false
     local thinGen = nil
+    local lightSleeper = false
+    local deepSleeper = false
+    local unbondable = false
+    local efficientDigestion = false
+    local lightSensitive = false
 
     if type(itemsList) == "table" then
         for _, it in ipairs(itemsList) do
@@ -129,6 +134,16 @@ function BgEngine.aggregateMeritsFlaws(itemsList)
                     thinGen = math.max(thinGen or 0, 14)
                 elseif eff == "force_gen_15" then
                     thinGen = math.max(thinGen or 0, 15)
+                elseif eff == "ignore_daytime_cap" then
+                    lightSleeper = true
+                elseif eff == "daytime_awaken_diff_+2" then
+                    deepSleeper = true
+                elseif eff == "unbondable" then
+                    unbondable = true
+                elseif eff == "efficient_digestion" then
+                    efficientDigestion = true
+                elseif eff == "light_sensitive" then
+                    lightSensitive = true
                 end
             end
         end
@@ -142,6 +157,11 @@ function BgEngine.aggregateMeritsFlaws(itemsList)
         perceptionDiffMod = percDiffMod,
         hasAdditionalDisc = hasAddDisc,
         thinBloodGenOverride = thinGen,
+        lightSleeper = lightSleeper,
+        deepSleeper = deepSleeper,
+        unbondable = unbondable,
+        efficientDigestion = efficientDigestion,
+        lightSensitive = lightSensitive,
     }
 end
 

@@ -527,3 +527,56 @@ assert(CM.computeSplitPool(nil, nil, nil, nil, nil).poolAfterSplit == 0)
 assert(CM.prepareManeuverRoll(nil).canRoll == false)
 assert(CM.computePostAttackDamage(nil).hit == false)
 assert(CM.checkStakingParalyze(nil, nil).paralyzed == false)
+
+-- 10. Catálogo Oficial de Armas & Armaduras V20 (pp. 280-281) + Controle Automático de Munição
+local EqCat = require("Data.equipment_catalog")
+assert(V20.EquipmentCatalog == EqCat, "V20.EquipmentCatalog deve estar registrado em Core.v20_init")
+assert(V20.ArchetypesCatalog ~= nil and V20.SocialBonds ~= nil, "V20.ArchetypesCatalog e V20.SocialBonds devem estar em Core.v20_init")
+assert(#EqCat.WEAPON_ORDER >= 18, "Esperadas >= 18 armas oficiais V20 em EqCat.WEAPON_ORDER")
+assert(#EqCat.ARMOR_ORDER == 6, "Esperadas 6 classes de armadura (Sem Armadura + Classes 1..5)")
+for _, wid in ipairs(EqCat.WEAPON_ORDER) do
+    local w = EqCat.WEAPONS[wid]
+    assert(type(w) == "table" and w.id == wid and type(w.name) == "string" and w.dif >= 6)
+    assert(type(w.summary) == "string" and w.summary:find("V20, p%.") ~= nil)
+end
+assert(EqCat.ARMORS.class_3.soak == 3 and EqCat.ARMORS.class_3.penalty == 1)
+assert(EqCat.ARMORS.class_5.soak == 5 and EqCat.ARMORS.class_5.penalty == 3)
+
+-- Consumo de munição: Tiro Único (-1), Tiro Duplo (-2), Rajada Curta (-3), Full-Auto (mínimo metade do pente e zera)
+local amSingle = CM.resolveAmmoCost("single_shot", 5, 18)
+assert(amSingle.ok == true and amSingle.spent == 1 and amSingle.remaining == 4)
+
+local amDoubleFail = CM.resolveAmmoCost("double_tap", 1, 18)
+assert(amDoubleFail.ok == false and amDoubleFail.required == 2)
+
+local amBurstOk = CM.resolveAmmoCost("three_round_burst", 3, 31)
+assert(amBurstOk.ok == true and amBurstOk.spent == 3 and amBurstOk.remaining == 0)
+
+local amFullFail = CM.resolveAmmoCost("full_auto", 10, 30)
+assert(amFullFail.ok == false and amFullFail.required == 15, "Full-Auto exige ao menos metade do carregador (V20, p. 277)")
+
+local amFullOk = CM.resolveAmmoCost("full_auto", 18, 30)
+assert(amFullOk.ok == true and amFullOk.spent == 18 and amFullOk.remaining == 0, "Full-Auto esvazia o carregador restante")
+
+-- Integração de enforceAmmo em prepareManeuverRoll
+local emptyGunPrep = CM.prepareManeuverRoll({
+    actorName = "[TESTE_E2E] Policial Sem Balas",
+    isVampire = false,
+    maneuverId = "double_tap",
+    enforceAmmo = true,
+    attrs = { attr_destreza = 3 },
+    habs = { hab_armas_fogo = 3 },
+    weapon = { nome = "[TESTE_E2E] Glock 9mm", hab = "hab_armas_fogo", dif = 6, dano = 4, tipo = "lethal", municao_atual = 1, municao_max = 18 },
+})
+assert(emptyGunPrep.canRoll == false and emptyGunPrep.reason:find("Munição") ~= nil)
+
+local loadedGunPrep = CM.prepareManeuverRoll({
+    actorName = "[TESTE_E2E] Policial Municiado",
+    isVampire = false,
+    maneuverId = "three_round_burst",
+    enforceAmmo = true,
+    attrs = { attr_destreza = 3 },
+    habs = { hab_armas_fogo = 3 },
+    weapon = { nome = "[TESTE_E2E] MP5", hab = "hab_armas_fogo", dif = 6, dano = 4, tipo = "lethal", municao_atual = 12, municao_max = 31 },
+})
+assert(loadedGunPrep.canRoll == true and loadedGunPrep.ammoSpent == 3 and loadedGunPrep.ammoRemaining == 9)
