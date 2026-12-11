@@ -19,6 +19,11 @@ local function safeNonNegInt(val, default)
 end
 
 local GEN15_CHANNEL_NOTE = "(15ª Geração: 2 pts de vitae canalizados em 2 turnos)"
+local SOCIAL_ATTR_IDS = { attr_carisma = true, attr_manipulacao = true, attr_aparencia = true }
+
+local function nonEmptyStr(s)
+    return type(s) == "string" and s:match("%S") ~= nil
+end
 
 local function isTrue(val)
     return val == true or val == "true" or val == 1 or val == "1"
@@ -432,6 +437,9 @@ function Bridge.sheetToEngineState(sheet)
         buff_forca = safeInt(sheet.buff_forca, 0),
         buff_destreza = safeInt(sheet.buff_destreza, 0),
         buff_vigor = safeInt(sheet.buff_vigor, 0),
+        buff_turns_forca = safeInt(sheet.buff_turns_forca, 0),
+        buff_turns_destreza = safeInt(sheet.buff_turns_destreza, 0),
+        buff_turns_vigor = safeInt(sheet.buff_turns_vigor, 0),
         ghoulPotence = safeInt(sheet.ghoulPotence, 0),
         activePotenceAuto = isTrue(sheet.potencia_ativa_turno),
         activeCelerityActions = safeInt(sheet.rapidez_acoes_ativas, 0),
@@ -444,11 +452,18 @@ function Bridge.resolvePoolTrait(sheet, traitId, combatMods)
         return { val = 0, label = nil, category = nil, isVirtual = false }
     end
 
-    -- Referências virtuais exigidas pelo catálogo de Disciplinas / Numina (PF-3)
-    if traitId == "attr_fdv_ref" then
+    -- Referências virtuais exigidas pelo catálogo de Disciplinas / Numina / Testes de FdV (V20, p. 266)
+    if traitId == "attr_fdv_temp_ref" then
+        return {
+            val = safeNonNegInt(sheet.fdv_temp, 0),
+            label = "Força de Vontade Atual",
+            category = nil,
+            isVirtual = true,
+        }
+    elseif traitId == "attr_fdv_ref" then
         return {
             val = safeInt(sheet.fdv_perm, 1),
-            label = "Força de Vontade",
+            label = "Força de Vontade Permanente",
             category = nil,
             isVirtual = true,
         }
@@ -504,6 +519,21 @@ function Bridge.resolvePoolTrait(sheet, traitId, combatMods)
         }
     end
 
+    local extraIdx = traitId:match("^hab_extra([1-4])_val$")
+    if extraIdx then
+        local rawCat = sheet["hab_extra" .. extraIdx .. "_cat"]
+        local cat = (rawCat == "talents" or rawCat == "knowledges") and rawCat or "skills"
+        local customLbl = nonEmptyStr(sheet["hab_extra" .. extraIdx .. "_nome"])
+            and tostring(sheet["hab_extra" .. extraIdx .. "_nome"])
+            or ("Hab. Secundária #" .. extraIdx)
+        return {
+            val = safeInt(sheet[traitId], 0),
+            label = customLbl,
+            category = cat,
+            isVirtual = false,
+        }
+    end
+
     local bgKey = traitId:match("^bg_(.+)$") or traitId
     local bgMeta = V20.BackgroundsCatalog.BACKGROUNDS[bgKey]
     if bgMeta then
@@ -526,6 +556,7 @@ end
 local SYNC_IN_PROGRESS = setmetatable({}, { __mode = "k" })
 local HUGE_FROM_MF = setmetatable({}, { __mode = "k" })
 local LAST_AGG_MIRROR = setmetatable({}, { __mode = "k" })
+local LAST_PATH_SYNC = setmetatable({}, { __mode = "k" })
 
 local function setIfChanged(sheet, key, val)
     if sheet[key] ~= val then
@@ -735,6 +766,9 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
         bashing = sheet.dano_contundente,
         lethal = sheet.dano_letal,
         aggravated = aggMirrored,
+        inTorpor = isTrue(sheet.em_torpor),
+        finalDeath = isTrue(sheet.morte_final),
+        morality = sheet.moralidade_val,
     })
     setIfChanged(sheet, "vitalidade_resumo", hStatus.currentLevelName)
     setIfChanged(sheet, "vitalidade_label", hStatus.currentLevelName)
@@ -768,11 +802,14 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     end
     setIfChanged(sheet, "vitalidade_trilha_visual", table.concat(boxTokens, " "))
 
-    if type(sheet.moralidade_tipo) == "string" then
-        for _, p in ipairs(V20.MoralityCatalog.PATHS) do
-            if p.id == sheet.moralidade_tipo then
-                setIfChanged(sheet, "moralidade_nome", p.name)
-                break
+    if type(sheet.moralidade_tipo) == "string" and sheet.moralidade_tipo ~= "" then
+        local p = V20.MoralityCatalog.getPath and V20.MoralityCatalog.getPath(sheet.moralidade_tipo) or nil
+        if p then
+            setIfChanged(sheet, "moralidade_nome", p.name)
+            if isVamp and LAST_PATH_SYNC[sheet] ~= sheet.moralidade_tipo then
+                LAST_PATH_SYNC[sheet] = sheet.moralidade_tipo
+                setIfChanged(sheet, "virtude1_tipo", p.v1)
+                setIfChanged(sheet, "virtude2_tipo", p.v2)
             end
         end
     end
@@ -863,6 +900,9 @@ local function syncDerivedFieldsImpl(sheet, ndbApi)
     if isTrue(sheet.roll_usar_fama) then
         previewDiffMod = previewDiffMod + safeInt(sheet.fama_mod_dif, 0)
     end
+    if isTrue(sheet.roll_usar_aura) and SOCIAL_ATTR_IDS[rAttrId] then
+        previewDiffMod = previewDiffMod + safeInt(sheet.aura_mod_dif, 0)
+    end
     local previewDiff = math.max(2, math.min(10, safeInt(sheet.roll_diff, 6) + previewDiffMod))
     local previewPool = math.max(0, rAttr.val + rHab.val + extra - wPen)
     if cwPreview.blocked then
@@ -911,6 +951,8 @@ local TEMP_RESOURCE_FIELDS = {
     dano_letal = true,
     dano_aggravado = true,
     dano_agravado = true,
+    em_torpor = true,
+    morte_final = true,
 }
 
 local function isTemporaryResourceField(field)
@@ -1150,6 +1192,9 @@ function Bridge.rollFromSheet(sheet, opts, firecastApi, dialogsApi)
         if isTrue(opts.useFame) or (opts.attrId == nil and isTrue(sheet.roll_usar_fama)) then
             diffMod = diffMod + safeInt(sheet.fama_mod_dif, 0)
         end
+        if (isTrue(opts.useAura) or (opts.attrId == nil and isTrue(sheet.roll_usar_aura))) and SOCIAL_ATTR_IDS[attrId] then
+            diffMod = diffMod + safeInt(sheet.aura_mod_dif, 0)
+        end
         if isTrue(opts.useStatus) or (opts.attrId == nil and isTrue(sheet.roll_usar_status)) then
             bonusDice = bonusDice + safeInt(sheet.status_bonus_dados, 0)
         end
@@ -1327,6 +1372,9 @@ local function applyEngineStateToSheet(sheet, st)
     sheet.buff_forca = safeInt(st.buff_forca, safeInt(sheet.buff_forca, 0))
     sheet.buff_destreza = safeInt(st.buff_destreza, safeInt(sheet.buff_destreza, 0))
     sheet.buff_vigor = safeInt(st.buff_vigor, safeInt(sheet.buff_vigor, 0))
+    sheet.buff_turns_forca = safeInt(st.buff_turns_forca, 0)
+    sheet.buff_turns_destreza = safeInt(st.buff_turns_destreza, 0)
+    sheet.buff_turns_vigor = safeInt(st.buff_turns_vigor, 0)
     Bridge.serializeBuffs(sheet, st.activeBuffs)
     Bridge.syncDerivedFields(sheet)
 end
@@ -1496,6 +1544,9 @@ function Bridge.awakenNightly(sheet, firecastApi, dialogsApi)
     })
     sheet.sangue_atual = res.newState.currentBlood
     sheet.sangue_gasto_turno = 0
+    if not res.ok and Bridge.isVampireSheet(sheet) then
+        sheet.em_torpor = true
+    end
     Bridge.syncDerivedFields(sheet)
     local warn = res.warning and (" ⚠️ " .. res.warning) or ""
     Bridge.notify(
@@ -1518,6 +1569,15 @@ function Bridge.healDamage(sheet, damageType, opts, firecastApi, dialogsApi)
     Bridge.syncDerivedFields(sheet)
 
     local dtype = damageType or sheet.cura_tipo or "bashing"
+    if dtype == "auto" then
+        if safeInt(sheet.dano_contundente, 0) > 0 then
+            dtype = "bashing"
+        elseif safeInt(sheet.dano_letal, 0) > 0 then
+            dtype = "lethal"
+        else
+            dtype = "bashing"
+        end
+    end
     local isGen15Channel = Bridge.isVampireSheet(sheet)
         and (dtype ~= "aggravated")
         and (safeInt(sheet.geracao, 13) == 15)
@@ -1589,6 +1649,9 @@ function Bridge.applyDamage(sheet, amount, damageType, opts, firecastApi, dialog
         bashing = safeInt(sheet.dano_contundente, 0),
         lethal = safeInt(sheet.dano_letal, 0),
         aggravated = safeInt(sheet.dano_aggravado, 0),
+        inTorpor = isTrue(sheet.em_torpor),
+        finalDeath = isTrue(sheet.morte_final),
+        morality = sheet.moralidade_val,
     }, totalQty, dtype, {
         isVampire = isVamp,
         isFirearm = (not isSolar) and ((opts.isFirearm ~= nil) and isTrue(opts.isFirearm) or isTrue(sheet.dano_arma_fogo)),
@@ -1600,6 +1663,8 @@ function Bridge.applyDamage(sheet, amount, damageType, opts, firecastApi, dialog
     sheet.dano_letal = nextH.lethal
     sheet.dano_aggravado = nextH.aggravated
     sheet.dano_agravado = nextH.aggravated
+    sheet.em_torpor = isTrue(nextH.inTorpor)
+    sheet.morte_final = isTrue(nextH.finalDeath)
     LAST_AGG_MIRROR[sheet] = nextH.aggravated
     Bridge.syncDerivedFields(sheet)
 
@@ -1654,7 +1719,7 @@ function Bridge.applyBloodBuff(sheet, attrKey, firecastApi, dialogsApi)
     end
 
     applyEngineStateToSheet(sheet, res.newState)
-    local durNote = res.temporaryAboveMax and " (Acima do teto da geração: dura 3 turnos)" or " (Dura toda a cena)"
+    local durNote = res.temporaryAboveMax and " (Acima de Máx.+1: excedente dura 3 turnos)" or " (Dura toda a cena)"
     local gen15Note = isGen15Channel and (" " .. GEN15_CHANNEL_NOTE) or ""
     Bridge.notify(
         sheet,
@@ -2221,9 +2286,14 @@ function Bridge.validateCreationOnSheet(sheet, ndbApi, firecastApi, dialogsApi, 
     Bridge.syncDerivedFields(sheet, ndbApi)
 
     local isVamp = Bridge.isVampireSheet(sheet)
+    local isGhoul = (not isVamp) and (isTrue(sheet.isGhoul) or sheet.mortal_sobrenatural_modo == "carnical")
     local profile = "vampire_neonate"
     if not isVamp then
-        profile = (sheet.mortal_perfil == "heroico_753") and "mortal_heroic_753" or "mortal_standard_643"
+        if isGhoul then
+            profile = (sheet.mortal_perfil == "heroico_753") and "ghoul_heroic_753" or "ghoul_standard_643"
+        else
+            profile = (sheet.mortal_perfil == "heroico_753") and "mortal_heroic_753" or "mortal_standard_643"
+        end
     end
     local profSpec = V20.Creation.PROFILES[profile] or V20.Creation.PROFILES.vampire_neonate
 
@@ -2243,12 +2313,25 @@ function Bridge.validateCreationOnSheet(sheet, ndbApi, firecastApi, dialogsApi, 
         + math.max(0, safeInt(sheet.attr_inteligencia, 1) - 1)
         + math.max(0, safeInt(sheet.attr_raciocinio, 1) - 1)
 
+    local missingSpecialties = {}
+    for _, aid in ipairs(V20.Traits.ATTRIBUTE_ORDER) do
+        local meta = V20.Traits.ATTRIBUTES[aid]
+        local defBase = (isVamp and sheet.cla_id == "nosferatu" and aid == "attr_aparencia") and 0 or 1
+        local av = math.max(0, safeInt(sheet[aid], defBase))
+        if av >= 4 and not nonEmptyStr(sheet["spec_" .. aid]) then
+            table.insert(missingSpecialties, string.format("%s (%d)", meta.name, av))
+        end
+    end
+
     local talents, skills, knowledges, maxHab, excessAbove3 = 0, 0, 0, 0, 0
     for _, hid in ipairs(V20.Traits.ABILITY_ORDER) do
         local meta = V20.Traits.ABILITIES[hid]
         local v = math.max(0, safeInt(sheet[hid], 0))
         if v > maxHab then maxHab = v end
         if v > 3 then excessAbove3 = excessAbove3 + (v - 3) end
+        if v >= 4 and not nonEmptyStr(sheet["spec_" .. hid]) then
+            table.insert(missingSpecialties, string.format("%s (%d)", meta.name, v))
+        end
         if meta.category == "talents" then
             talents = talents + v
         elseif meta.category == "skills" then
@@ -2258,37 +2341,88 @@ function Bridge.validateCreationOnSheet(sheet, ndbApi, firecastApi, dialogsApi, 
         end
     end
 
+    for i = 1, 4 do
+        local ev = math.max(0, safeInt(sheet["hab_extra" .. i .. "_val"], 0))
+        if ev > 0 then
+            if ev > maxHab then maxHab = ev end
+            if ev > 3 then excessAbove3 = excessAbove3 + (ev - 3) end
+            local eName = nonEmptyStr(sheet["hab_extra" .. i .. "_nome"])
+                and tostring(sheet["hab_extra" .. i .. "_nome"])
+                or ("Hab. Secundária #" .. i)
+            if ev >= 4 and not nonEmptyStr(sheet["hab_extra" .. i .. "_espec"]) then
+                table.insert(missingSpecialties, string.format("%s (%d)", eName, ev))
+            end
+            local eCat = sheet["hab_extra" .. i .. "_cat"]
+            if eCat == "talents" then
+                talents = talents + ev
+            elseif eCat == "knowledges" then
+                knowledges = knowledges + ev
+            else
+                skills = skills + ev
+            end
+        end
+    end
+
     local freebieAttr = safeInt(sheet.freebie_attributes, 0)
     local freebieHab = safeInt(sheet.freebie_abilities, 0)
     local baseAttrGroups = peelFreebiesFromGroups({ phys, soc, ment }, profSpec.attr, freebieAttr)
     local baseHabGroups = peelFreebiesFromGroups({ talents, skills, knowledges }, profSpec.abilities, freebieHab)
     local effMaxBaseHab = (excessAbove3 <= math.max(0, freebieHab)) and math.min(maxHab, 3) or maxHab
 
+    local mfAgg = V20.BackgroundsEngine.aggregateMeritsFlaws(Bridge.collectMeritsFlaws(sheet, ndbApi))
+
     local discDots = 0
-    local freeGhoulPotence = (not isVamp and isTrue(sheet.isGhoul)) and safeNonNegInt(sheet.ghoulPotence, 0) or 0
+    local outOfClanDots = 0
+    local freeGhoulPotence = isGhoul and safeNonNegInt(sheet.ghoulPotence, 0) or 0
     for _, d in ipairs(Bridge.collectDisciplines(sheet, ndbApi)) do
         local n = math.max(0, safeInt(d.nivel, 0))
         if d.disc_id == "potence" and freeGhoulPotence > 0 then
             n = math.max(0, n - freeGhoulPotence)
         end
         discDots = discDots + n
+        if isVamp and sheet.cla_id ~= "caitiff" and n > 0 then
+            local catClass = V20.DisciplinesEngine.classifyCostCategory(sheet.cla_id or "brujah", d.disc_id, mfAgg.hasAdditionalDisc)
+            if catClass == "fora_cla" then
+                outOfClanDots = outOfClanDots + n
+            end
+        end
     end
     if isVamp then
         for secIdx = 1, 4 do
             discDots = discDots + safeNonNegInt(sheet["bm_sec" .. secIdx .. "_nivel"], 0)
         end
     end
+    local outOfClanBaseDisciplines = isVamp and math.max(0, outOfClanDots - math.max(0, safeInt(sheet.freebie_disciplines, 0))) or 0
 
     local bgDots = 0
+    local genBgDots = 0
     for _, b in ipairs(Bridge.collectBackgrounds(sheet, ndbApi)) do
-        bgDots = bgDots + math.max(0, safeInt(b.nivel, 0))
+        local bn = math.max(0, safeInt(b.nivel, 0))
+        bgDots = bgDots + bn
+        if b.bg_id == "generation" then
+            genBgDots = genBgDots + bn
+        end
     end
 
-    local virtDots = math.max(0, safeInt(sheet.virtude1_val, 1) - 1)
-        + math.max(0, safeInt(sheet.virtude2_val, 1) - 1)
-        + math.max(0, safeInt(sheet.virtude3_val, 1) - 1)
+    local v1Val = math.max(1, safeInt(sheet.virtude1_val, 1))
+    local v2Val = math.max(1, safeInt(sheet.virtude2_val, 1))
+    local v3Val = math.max(1, safeInt(sheet.virtude3_val, 1))
+    local virtDots = (v1Val - 1) + (v2Val - 1) + (v3Val - 1)
 
-    local mfAgg = V20.BackgroundsEngine.aggregateMeritsFlaws(Bridge.collectMeritsFlaws(sheet, ndbApi))
+    local pathVirtueError = nil
+    if isVamp and type(sheet.moralidade_tipo) == "string" and sheet.moralidade_tipo ~= "" then
+        local p = V20.MoralityCatalog.getPath and V20.MoralityCatalog.getPath(sheet.moralidade_tipo) or nil
+        if p then
+            local curV1 = sheet.virtude1_tipo or "consciencia"
+            local curV2 = sheet.virtude2_tipo or "autocontrole"
+            if curV1 ~= p.v1 or curV2 ~= p.v2 then
+                pathVirtueError = string.format("A trilha '%s' exige as Virtudes '%s' e '%s' (V20, p. 312).", p.name, p.v1, p.v2)
+            end
+        end
+    end
+
+    local targetBg = (sheet.antec_base_cronica ~= nil) and safeNonNegInt(sheet.antec_base_cronica, profSpec.backgrounds) or nil
+    local maxGenDots = (sheet.geracao_max_pts_cronica ~= nil) and safeNonNegInt(sheet.geracao_max_pts_cronica, 5) or 5
 
     local res = V20.Creation.validate({
         profile = profile,
@@ -2299,6 +2433,16 @@ function Bridge.validateCreationOnSheet(sheet, ndbApi, firecastApi, dialogsApi, 
         maxBaseAbility = effMaxBaseHab,
         baseDisciplines = discDots - safeInt(sheet.freebie_disciplines, 0),
         baseBackgrounds = bgDots - safeInt(sheet.freebie_backgrounds, 0),
+        targetBackgrounds = targetBg,
+        generationDots = isVamp and genBgDots or nil,
+        maxGenerationDots = isVamp and maxGenDots or nil,
+        outOfClanBaseDisciplines = outOfClanBaseDisciplines,
+        missingSpecialties = missingSpecialties,
+        pathVirtueError = pathVirtueError,
+        expectedBaseMorality = (sheet.moralidade_val ~= nil) and (v1Val + v2Val) or nil,
+        moralityVal = (sheet.moralidade_val ~= nil) and safeNonNegInt(sheet.moralidade_val, 0) or nil,
+        expectedBaseWillpower = (sheet.fdv_perm ~= nil) and v3Val or nil,
+        willpowerPerm = (sheet.fdv_perm ~= nil) and safeNonNegInt(sheet.fdv_perm, 0) or nil,
         baseVirtues = virtDots - safeInt(sheet.freebie_virtues, 0),
         flawsBonus = mfAgg.effectiveFlawBonus,
         freebiePurchases = {
@@ -2529,6 +2673,12 @@ function Bridge.submitOrApproveXP(sheet, action, payload, ndbApi, firecastApi, d
     local function makeXpSnapshot(targetField, overrideRating)
         local snap = {
             cla_id = sheet.cla_id,
+            isVampire = Bridge.isVampireSheet(sheet),
+            isGhoul = isTrue(sheet.isGhoul) or (sheet.mortal_sobrenatural_modo == "carnical"),
+            generation = safeInt(sheet.geracao, 13),
+            atributo_max_geracao = sheet.atributo_max_geracao,
+            disciplina_max_geracao = sheet.disciplina_max_geracao,
+            carnical_disc_max = sheet.carnical_disc_max,
             xp_total = safeNonNegInt(sheet.xp_total, 0),
             xp_gasto = safeNonNegInt(sheet.xp_gasto, 0),
             xp_exige_aprovacao = sheet.xp_exige_aprovacao,
@@ -2623,11 +2773,13 @@ function Bridge.submitOrApproveXP(sheet, action, payload, ndbApi, firecastApi, d
             end
         end
 
+        local isGhoulSheet = isTrue(sheet.isGhoul) or (sheet.mortal_sobrenatural_modo == "carnical")
         local req = {
             traitKind = finalKind,
             field = campo,
             currentRating = curRating,
             costCategory = finalCat,
+            isGhoul = isGhoulSheet,
             label = rawLabel,
             author = author,
         }
@@ -3055,7 +3207,25 @@ local function dispatchBloodMagicRoll(sheet, rollSpec, tradition, isGen15Channel
         extraNotes = (#notes > 0) and notes or nil,
         onEvaluated = function(evalRes)
             if tradition == "thaumaturgy" and evalRes.outcome == "botch" then
-                return "⚠️ Falha Crítica Taumatúrgica: perde 1 ponto de Força de Vontade Permanente (V20, p. 212)!"
+                local prevPerm = safeNonNegInt(sheet.fdv_perm, 1)
+                local nextPerm = math.max(0, prevPerm - 1)
+                sheet.fdv_perm = nextPerm
+                if safeNonNegInt(sheet.fdv_temp, 0) > nextPerm then
+                    sheet.fdv_temp = nextPerm
+                end
+                Bridge.syncDerivedFields(sheet)
+                Bridge.logAudit(
+                    sheet,
+                    nil,
+                    fc,
+                    "botch_taumaturgia",
+                    string.format("Falha Crítica Taumatúrgica: FdV Permanente %d -> %d (V20, p. 212)", prevPerm, nextPerm),
+                    0,
+                    "aprovado",
+                    "fdv_perm",
+                    nextPerm
+                )
+                return string.format("⚠️ Falha Crítica Taumatúrgica: perde 1 ponto de Força de Vontade Permanente (%d -> %d; V20, p. 212)!", prevPerm, nextPerm)
             end
             return nil
         end,

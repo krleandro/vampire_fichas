@@ -16,7 +16,7 @@ TEXT_MUTED = "#9E9890"
 TEXT_GOLD = "#D9B45B"
 TEXT_ALERT = "#E05A5A"
 
-SUITE_VERSION = "1.0.3"
+SUITE_VERSION = "1.0.4"
 MAX_SHEET_WIDTH = 1180
 
 VALID_ALIGNS = {"leading", "center", "trailing"}
@@ -486,8 +486,8 @@ def all_attr_options(include_virtual: bool = False) -> tuple[str, str]:
             items.append(aname)
             values.append(aid)
     if include_virtual:
-        items.extend(["Força de Vontade (Poder)", "Coragem (Virtude)"])
-        values.extend(["attr_fdv_ref", "hab_coragem_ref"])
+        items.extend(["Força de Vontade Atual (Temp)", "Força de Vontade Perm. (Poder)", "Coragem (Virtude)"])
+        values.extend(["attr_fdv_temp_ref", "attr_fdv_ref", "hab_coragem_ref"])
     return lua_str_list(items), lua_str_list(values)
 
 
@@ -501,6 +501,9 @@ def all_hab_options(include_none: bool = True, include_backgrounds: bool = True)
         for hid, hname in rows:
             items.append(hname)
             values.append(hid)
+    for i in range(1, 5):
+        items.append(f"Hab. Secundária #{i}")
+        values.append(f"hab_extra{i}_val")
     if include_backgrounds:
         for bid, bname, _, _ in BACKGROUNDS_LIST:
             items.append(f"Antecedente: {bname}")
@@ -568,6 +571,7 @@ def build_mode_permissions_lua(is_vampire: bool = True) -> str:
         perm_edits.extend([
             "edtFreebieAttributes",
             "edtFreebieAbilities",
+            "edtFreebieDisciplines",
             "edtFreebieBackgrounds",
             "edtFreebieVirtues",
             "edtFreebieMorality",
@@ -587,6 +591,7 @@ def build_mode_permissions_lua(is_vampire: bool = True) -> str:
 
     for i in range(1, 5):
         perm_edits.extend([f"edtHabExtraNome{i}", f"edtHabExtraVal{i}", f"edtHabExtraEspec{i}"])
+        perm_ctrls.append(f"cmbHabExtraCat{i}")
 
     if is_vampire:
         for i in range(1, 10):
@@ -632,6 +637,8 @@ def build_mode_permissions_lua(is_vampire: bool = True) -> str:
         ])
 
     mestre_edits = ["edtXpTotal", "edtXpGasto"]
+    if is_vampire:
+        mestre_edits.extend(["edtAntecBaseCronica", "edtGeracaoMaxCronica"])
     mestre_ctrls = ["cmbModoFicha", "chkXpExigeAprovacao", "chkNarradorOverride", "btnAprovarXP", "btnRecusarXP"]
     if not is_vampire:
         mestre_edits.append("edtCarnicalDiscMax")
@@ -871,7 +878,7 @@ def header_bar_xml(accent_color: str, border_color: str, subtitle_label: str, is
                         <event name="onClick">if sheet ~= nil then V20Bridge.newTurn(sheet) end</event>
                     </button>
                     <button align="right" width="76" text="Curar" fontSize="11" margins="{{left=4}}">
-                        <event name="onClick">if sheet ~= nil then V20Bridge.healDamage(sheet, 'bashing') end</event>
+                        <event name="onClick">if sheet ~= nil then V20Bridge.healDamage(sheet, 'auto') end</event>
                     </button>
                     {awaken_btn}
                 </layout>
@@ -902,7 +909,8 @@ def dice_roller_footer_xml(accent_color: str, border_color: str) -> str:
                     <checkBox align="left" width="84" field="roll_gastar_fdv" text="+1 FdV Auto" fontColor="{TEXT_GOLD}" fontSize="10"/>
                     <checkBox align="left" width="76" field="roll_usar_fama" text="Usar Fama" fontColor="{TEXT_MAIN}" fontSize="10"/>
                     <checkBox align="left" width="82" field="roll_usar_status" text="Usar Status" fontColor="{TEXT_MAIN}" fontSize="10"/>
-                    <checkBox align="left" width="106" field="roll_ignorar_ferimento" text="Ignorar Ferim." fontColor="{TEXT_MAIN}" fontSize="10"/>
+                    <checkBox name="chkRollUsarAura" align="left" width="76" field="roll_usar_aura" text="Usar Aura" fontColor="{TEXT_MAIN}" fontSize="10"/>
+                    <checkBox align="left" width="102" field="roll_ignorar_ferimento" text="Ignorar Ferim." fontColor="{TEXT_MAIN}" fontSize="10"/>
                     <label align="client" field="roll_equacao_resumo" fontColor="{TEXT_MUTED}" fontSize="11" horzTextAlign="{assert_align("trailing")}"/>
                 </layout>
             </layout>
@@ -955,7 +963,8 @@ def health_track_xml(accent_color: str, border_color: str, is_vampire: bool = Tr
         f'<checkBox align="left" width="150" field="dano_arma_fogo" text="Arma de Fogo (-> Cont.)" fontColor="{TEXT_MAIN}" fontSize="10"/>'
         f'<checkBox align="left" width="135" field="dano_tiro_cabeca" text="Tiro na Cabeça (Letal)" fontColor="{TEXT_ALERT}" fontSize="10"/>'
         f'<checkBox align="left" width="155" field="dano_dividir_contundente" text="Dividir Contundente / 2" fontColor="{TEXT_MAIN}" fontSize="10"/>'
-        f'<checkBox align="left" width="115" field="dano_fonte_solar" text="Luz Solar" fontColor="{TEXT_GOLD}" fontSize="10"/>'
+        f'<checkBox align="left" width="95" field="dano_fonte_solar" text="Luz Solar" fontColor="{TEXT_GOLD}" fontSize="10"/>'
+        f'<checkBox name="chkEmTorpor" align="left" width="98" field="em_torpor" text="Em Torpor" fontColor="{TEXT_ALERT}" fontSize="10"/>'
         if is_vampire
         else f'<label align="left" width="320" text="Regra Mortal: Armas de Fogo causam dano Letal; Absorção Letal exige Armadura." fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>'
     )

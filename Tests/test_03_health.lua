@@ -49,20 +49,61 @@ assert(infoHuge2.currentLevelName == "Escoriado" and infoHuge2.penalty == 0)
 local infoHuge7 = Health.getStatus({ name = "[TESTE_E2E] Viktor Gangrel Imenso", hugeSize = true, isVampire = true, lethal = 7 })
 assert(infoHuge7.currentLevelName == "Aleijado" and infoHuge7.penalty == -5 and infoHuge7.torporOrDeath == nil)
 local infoHuge8 = Health.getStatus({ name = "[TESTE_E2E] Viktor Gangrel Imenso", hugeSize = true, isVampire = true, lethal = 8 })
-assert(infoHuge8.currentLevelName == "Incapacitado" and infoHuge8.incapacitated == true and infoHuge8.torporOrDeath == "Torpor (ou Morte se sem sangue)")
+assert(infoHuge8.currentLevelName == "Incapacitado" and infoHuge8.incapacitated == true and infoHuge8.inTorpor == false and infoHuge8.torporOrDeath == nil,
+    "8ª caixa preenchida com Letal (Tamanho Grande) deve ser apenas Incapacitado, não Torpor (V20, pp. 282-283)")
 
--- Torpor / Morte Final (Vampiro vs Mortal)
-local vTorpor = Health.getStatus({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, lethal = 5, aggravated = 2 })
-assert(vTorpor.incapacitated == true and vTorpor.torporOrDeath == "Torpor (ou Morte se sem sangue)")
+local hugeOverflow = Health.applyDamage({ name = "[TESTE_E2E] Viktor Gangrel Imenso", hugeSize = true, isVampire = true, lethal = 8 }, 1, "lethal", { isVampire = true })
+local infoHuge9 = Health.getStatus(hugeOverflow)
+assert(infoHuge9.inTorpor == true and type(infoHuge9.torporOrDeath) == "string" and infoHuge9.torporOrDeath:find("Torpor") ~= nil,
+    "+1 Letal além da 8ª caixa (Tamanho Grande) deve colocar vampiro em Torpor")
 
-local mCrit = Health.getStatus({ name = "[TESTE_E2E] Roberto Mortal", isVampire = false, lethal = 7 })
-assert(mCrit.incapacitated == true and mCrit.torporOrDeath == "Agonia Crítica / Morte")
+-- Incapacitado (7ª caixa) vs Torpor (+1 Letal além de Incapacitado) vs Morte Final (+1 Agravado além de 7 Agravados) — V20, pp. 282-284
+local vIncapOnly = Health.getStatus({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, lethal = 5, aggravated = 2 })
+assert(vIncapOnly.incapacitated == true and vIncapOnly.inTorpor == false and vIncapOnly.finalDeath == false and vIncapOnly.torporOrDeath == nil,
+    "7 níveis Letal+Agravado deixam o vampiro apenas Incapacitado, apto a curar com sangue (V20, p. 282)")
 
-local vFinal = Health.getStatus({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, aggravated = 7 })
-assert(vFinal.incapacitated == true and vFinal.torporOrDeath == "Morte Final")
+-- Vampiro Incapacitado com 7 Letais ainda pode gastar sangue para curar e sair de Incapacitado
+local healedFromIncap = Health.healWithBlood({
+    name = "[TESTE_E2E] Jack Brujah", isVampire = true, generation = 13, currentBlood = 6, spentThisTurn = 0, lethal = 7,
+}, "lethal", {})
+assert(healedFromIncap.ok == true and healedFromIncap.newState.lethal == 6 and Health.getStatus(healedFromIncap.newState).incapacitated == false)
 
-local mDead = Health.getStatus({ name = "[TESTE_E2E] Roberto Mortal", isVampire = false, aggravated = 7 })
-assert(mDead.incapacitated == true and mDead.torporOrDeath == "Morte")
+-- +1 Letal além de Incapacitado (8º nível Letal) leva Vampiro ao Torpor com duração pela Moralidade (V20, p. 283) e mata Mortal
+local vOverflowTorpor = Health.applyDamage({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, morality = 7, lethal = 7 }, 1, "lethal", { isVampire = true })
+assert(vOverflowTorpor.inTorpor == true and vOverflowTorpor.em_torpor == true)
+local vTorporStatus = Health.getStatus(vOverflowTorpor)
+assert(vTorporStatus.incapacitated == true and vTorporStatus.inTorpor == true and vTorporStatus.torporDuration == "2 semanas")
+assert(vTorporStatus.torporOrDeath:find("Torpor") ~= nil and vTorporStatus.torporOrDeath:find("2 semanas") ~= nil)
+
+assert(Health.getTorporDuration(10) == "1 dia")
+assert(Health.getTorporDuration(9) == "3 dias")
+assert(Health.getTorporDuration(8) == "1 semana")
+assert(Health.getTorporDuration(7) == "2 semanas")
+assert(Health.getTorporDuration(6) == "1 mês")
+assert(Health.getTorporDuration(5) == "1 ano")
+assert(Health.getTorporDuration(4) == "1 década")
+assert(Health.getTorporDuration(3) == "5 décadas")
+assert(Health.getTorporDuration(2) == "1 século")
+assert(Health.getTorporDuration(1) == "5 séculos")
+assert(Health.getTorporDuration(0) == "Milênio+ (Besta)")
+
+local mIncapOnly = Health.getStatus({ name = "[TESTE_E2E] Roberto Mortal", isVampire = false, lethal = 7 })
+assert(mIncapOnly.incapacitated == true and mIncapOnly.finalDeath == false and mIncapOnly.torporOrDeath == nil)
+local mOverflowDead = Health.applyDamage({ name = "[TESTE_E2E] Roberto Mortal", isVampire = false, lethal = 7 }, 1, "lethal", { isVampire = false })
+assert(mOverflowDead.finalDeath == true and Health.getStatus(mOverflowDead).torporOrDeath == "Morte")
+
+-- 7 Agravados = Incapacitado (ainda não Morte Final); +1 Agravado além de 7 Agravados = Morte Final (V20, p. 284)
+local vAgg7 = Health.getStatus({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, aggravated = 7 })
+assert(vAgg7.incapacitated == true and vAgg7.finalDeath == false and vAgg7.torporOrDeath == nil)
+local vAgg8 = Health.applyDamage({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, aggravated = 7 }, 1, "aggravated", { isVampire = true })
+assert(vAgg8.finalDeath == true and vAgg8.morte_final == true and Health.getStatus(vAgg8).torporOrDeath == "Morte Final")
+
+-- Sofrer 1 Agravado já estando Incapacitado com 7 Letais converte 1 Letal em Agravado E derruba o vampiro em Torpor
+local vAggOn7Let = Health.applyDamage({ name = "[TESTE_E2E] Jack Brujah", isVampire = true, lethal = 7, aggravated = 0 }, 1, "aggravated", { isVampire = true })
+assert(vAggOn7Let.aggravated == 1 and vAggOn7Let.lethal == 6 and vAggOn7Let.inTorpor == true)
+
+local mDead = Health.applyDamage({ name = "[TESTE_E2E] Roberto Mortal", isVampire = false, aggravated = 7 }, 1, "aggravated", { isVampire = false })
+assert(Health.getStatus(mDead).incapacitated == true and Health.getStatus(mDead).torporOrDeath == "Morte")
 
 -- 2. Upgrade de Contundente para Letal quando estoura 7 níveis (e imutabilidade)
 local stFull = { name = "[TESTE_E2E] Jack Brujah", bashing = 7, lethal = 0, aggravated = 0, isVampire = true }

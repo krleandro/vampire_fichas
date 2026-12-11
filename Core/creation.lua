@@ -34,13 +34,19 @@ local FREEBIE_KEYS_ORDER = {
 
 Creation.PROFILES = {
     vampire_neonate = {
-        attr = { 7, 5, 3 }, abilities = { 13, 9, 5 }, disciplines = 3, backgrounds = 5, virtues = 7, freebies = 15,
+        attr = { 7, 5, 3 }, abilities = { 13, 9, 5 }, disciplines = 3, backgrounds = 5, virtues = 7, freebies = 15, disciplineFreebieCost = 7,
     },
     mortal_standard_643 = {
-        attr = { 6, 4, 3 }, abilities = { 11, 7, 4 }, disciplines = 0, backgrounds = 5, virtues = 7, freebies = 21,
+        attr = { 6, 4, 3 }, abilities = { 11, 7, 4 }, disciplines = 0, backgrounds = 5, virtues = 7, freebies = 21, disciplineFreebieCost = 10,
     },
     mortal_heroic_753 = {
-        attr = { 7, 5, 3 }, abilities = { 13, 9, 5 }, disciplines = 0, backgrounds = 5, virtues = 7, freebies = 15,
+        attr = { 7, 5, 3 }, abilities = { 13, 9, 5 }, disciplines = 0, backgrounds = 5, virtues = 7, freebies = 15, disciplineFreebieCost = 10,
+    },
+    ghoul_standard_643 = {
+        attr = { 6, 4, 3 }, abilities = { 11, 7, 4 }, disciplines = 1, backgrounds = 5, virtues = 7, freebies = 21, disciplineFreebieCost = 10,
+    },
+    ghoul_heroic_753 = {
+        attr = { 7, 5, 3 }, abilities = { 13, 9, 5 }, disciplines = 1, backgrounds = 5, virtues = 7, freebies = 15, disciplineFreebieCost = 10,
     },
 }
 
@@ -91,11 +97,32 @@ function Creation.validate(state)
     if safeInt(state.baseDisciplines, 0) ~= prof.disciplines then
         table.insert(errors, string.format("Disciplinas iniciais devem somar %d pontos.", prof.disciplines))
     end
-    if safeInt(state.baseBackgrounds, 0) ~= prof.backgrounds then
-        table.insert(errors, string.format("Antecedentes iniciais devem somar %d pontos.", prof.backgrounds))
+    local targetBg = (state.targetBackgrounds ~= nil) and safeNonNegInt(state.targetBackgrounds, prof.backgrounds) or prof.backgrounds
+    if safeInt(state.baseBackgrounds, 0) ~= targetBg then
+        table.insert(errors, string.format("Antecedentes iniciais devem somar %d pontos.", targetBg))
     end
     if safeInt(state.baseVirtues, 0) ~= prof.virtues then
         table.insert(errors, string.format("Virtudes iniciais devem somar %d pontos.", prof.virtues))
+    end
+
+    if state.generationDots ~= nil then
+        local maxGenDots = (state.maxGenerationDots ~= nil) and safeNonNegInt(state.maxGenerationDots, 5) or 5
+        local gDots = safeNonNegInt(state.generationDots, 0)
+        if gDots > maxGenDots then
+            table.insert(errors, string.format("Antecedente Geração (%d) excede o teto inicial permitido (%d; V20, p. 114).", gDots, maxGenDots))
+        end
+    end
+
+    if state.outOfClanBaseDisciplines ~= nil and safeNonNegInt(state.outOfClanBaseDisciplines, 0) > 0 then
+        table.insert(errors, "Os pontos iniciais de Disciplina na criação devem pertencer às Disciplinas do Clã (V20, p. 80).")
+    end
+
+    if type(state.missingSpecialties) == "table" and #state.missingSpecialties > 0 then
+        table.insert(errors, string.format("Características com 4+ pontos exigem Especialidade preenchida (V20, p. 96): %s.", table.concat(state.missingSpecialties, ", ")))
+    end
+
+    if state.pathVirtueError ~= nil and type(state.pathVirtueError) == "string" and state.pathVirtueError ~= "" then
+        table.insert(errors, state.pathVirtueError)
     end
 
     local flawBonus = math.min(7, safeNonNegInt(state.flawsBonus, 0))
@@ -103,7 +130,7 @@ function Creation.validate(state)
     local fp = type(state.freebiePurchases) == "table" and state.freebiePurchases or {}
     local spent = 0
     for _, k in ipairs(FREEBIE_KEYS_ORDER) do
-        local cost = Creation.FREEBIE_COSTS[k]
+        local cost = (k == "disciplines" and prof.disciplineFreebieCost) or Creation.FREEBIE_COSTS[k]
         local rawQty = safeNum(fp[k], 0)
         if rawQty < 0 then
             table.insert(errors, string.format("Compra negativa inválida de Pontos de Bônus em '%s'.", k))
@@ -111,6 +138,22 @@ function Creation.validate(state)
         end
         local qty = math.floor(rawQty)
         spent = spent + (qty * cost)
+    end
+
+    if state.moralityVal ~= nil and state.expectedBaseMorality ~= nil then
+        local expMoral = math.min(10, safeNonNegInt(state.expectedBaseMorality, 0) + safeNonNegInt(fp.morality, 0))
+        local actualMoral = safeNonNegInt(state.moralityVal, 0)
+        if actualMoral ~= expMoral then
+            table.insert(errors, string.format("Moralidade inicial (%d) deve ser igual à soma das duas primeiras Virtudes + Bônus (%d; V20, p. 80).", actualMoral, expMoral))
+        end
+    end
+
+    if state.willpowerPerm ~= nil and state.expectedBaseWillpower ~= nil then
+        local expWP = math.min(10, safeNonNegInt(state.expectedBaseWillpower, 0) + safeNonNegInt(fp.willpower, 0))
+        local actualWP = safeNonNegInt(state.willpowerPerm, 0)
+        if actualWP ~= expWP then
+            table.insert(errors, string.format("Força de Vontade permanente inicial (%d) deve ser igual a Coragem + Bônus (%d; V20, p. 80).", actualWP, expWP))
+        end
     end
 
     if spent > available then

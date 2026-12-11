@@ -299,3 +299,24 @@ assert(Engine.activateCelerityActions(nil, 1).ok == false)
 assert(Engine.activatePotenceAuto(nil).ok == false)
 local emptyMods = Engine.computeCombatModifiers(nil, nil)
 assert(emptyMods.passivePotenceDice == 0 and emptyMods.fortitudeSoak == 0 and emptyMods.perceptionDiffMod == 0)
+
+-- 8. Fidelidade V20 de paradas e custos: Vicissitude (Ofícios, pp. 241-242), Animalismo 4/5 (pp. 131-132) e Quimerismo 5 (2 FdV, p. 145)
+local vici1 = Catalog.DISCIPLINES.vicissitude.powers[1]
+local vici2 = Catalog.DISCIPLINES.vicissitude.powers[2]
+local vici3 = Catalog.DISCIPLINES.vicissitude.powers[3]
+assert(vici1.pool.attr == "attr_inteligencia" and vici1.pool.hab == "hab_oficios", "Vicissitude 1 usa Inteligência + Ofícios (V20, p. 241)")
+assert(vici2.pool.attr == "attr_destreza" and vici2.pool.hab == "hab_oficios", "Vicissitude 2 usa Destreza + Ofícios (V20, p. 242)")
+assert(vici3.pool.attr == "attr_forca" and vici3.pool.hab == "hab_oficios", "Vicissitude 3 usa Força + Ofícios (V20, p. 242)")
+
+local anim4 = Catalog.DISCIPLINES.animalism.powers[4]
+local anim5 = Catalog.DISCIPLINES.animalism.powers[5]
+assert(anim4.cost.blood == 0 and anim4.cost.willpower == 0, "Subjugar o Espírito (Animalismo 4) não cobra FdV inicial (V20, p. 131)")
+assert(anim5.cost.blood == 0 and anim5.cost.willpower == 1, "Expulsar a Besta (Animalismo 5) cobra 1 FdV (V20, p. 132)")
+
+local chim5 = Catalog.DISCIPLINES.chimerstry.powers[5]
+assert(chim5.cost.blood == 0 and chim5.cost.willpower == 2, "Realidade Horrível (Quimerismo 5) cobra 2 FdV (V20, p. 145)")
+local stRavnosLowWP = { nome = "[TESTE_E2E] Ravnos Ilusionista", isVampire = true, generation = 11, currentBlood = 8, fdv_temp = 1, activeBuffs = {} }
+assert(Engine.activatePower(stRavnosLowWP, { disc_id = "chimerstry", nivel = 5 }, chim5, {}).ok == false, "Realidade Horrível deve bloquear com apenas 1 FdV temp")
+local stRavnosOkWP = { nome = "[TESTE_E2E] Ravnos Ilusionista", isVampire = true, generation = 11, currentBlood = 8, fdv_temp = 2, activeBuffs = {} }
+local actChim5 = Engine.activatePower(stRavnosOkWP, { disc_id = "chimerstry", nivel = 5 }, chim5, {})
+assert(actChim5.ok == true and actChim5.newState.fdv_temp == 0 and actChim5.rollSpec.hab == "hab_labia")

@@ -79,10 +79,33 @@ function Blood.gain(state, amount)
     return { newState = nextSt, added = nextSt.currentBlood - cur }
 end
 
+local PHYSICAL_KEYS = { "forca", "destreza", "vigor" }
+local HARD_BLOOD_BUFF_CAP = 10
+
 function Blood.newTurn(state)
     state = state or {}
     local nextSt = shallowCopy(state)
     nextSt.spentThisTurn = 0
+    local stats = Blood.deriveStats(nextSt.generation)
+    local sceneCap = math.min(HARD_BLOOD_BUFF_CAP, stats.traitMax + 1)
+
+    for _, k in ipairs(PHYSICAL_KEYS) do
+        local baseVal = tonumber(nextSt["attr_" .. k]) or 1
+        local curBuff = math.max(0, math.floor(tonumber(nextSt["buff_" .. k]) or 0))
+        local eff = baseVal + curBuff
+        if eff > sceneCap then
+            local rem = math.floor(tonumber(nextSt["buff_turns_" .. k]) or 3) - 1
+            if rem <= 0 then
+                nextSt["buff_" .. k] = math.min(curBuff, math.max(0, sceneCap - baseVal))
+                nextSt["buff_turns_" .. k] = 0
+            else
+                nextSt["buff_turns_" .. k] = rem
+            end
+        else
+            nextSt["buff_turns_" .. k] = 0
+        end
+    end
+
     return nextSt
 end
 
@@ -95,17 +118,17 @@ function Blood.applyPhysicalBuff(state, attrKey, opts)
     end
 
     local stats = Blood.deriveStats(state.generation)
+    local sceneCap = math.min(HARD_BLOOD_BUFF_CAP, stats.traitMax + 1)
     local baseVal = tonumber(state["attr_" .. attrKey]) or 1
     local curBuff = tonumber(state["buff_" .. attrKey]) or 0
-    local maxAllowed = stats.traitMax + 1
 
-    if (baseVal + curBuff + 1) > maxAllowed and not opts.storytellerOverride then
+    if (baseVal + curBuff + 1) > HARD_BLOOD_BUFF_CAP and not opts.storytellerOverride then
         return {
             ok = false,
             newState = shallowCopy(state),
             effectiveAttr = baseVal + curBuff,
-            temporaryAboveMax = (baseVal + curBuff) > stats.traitMax,
-            error = string.format("Blood Buff limitado a %d (máx. da geração + 1; V20 p. 268).", maxAllowed),
+            temporaryAboveMax = (baseVal + curBuff) > sceneCap,
+            error = string.format("Blood Buff limitado ao teto absoluto %d (V20, p. 268).", HARD_BLOOD_BUFF_CAP),
         }
     end
 
@@ -119,7 +142,7 @@ function Blood.applyPhysicalBuff(state, attrKey, opts)
             ok = false,
             newState = spendRes.newState,
             effectiveAttr = baseVal + curBuff,
-            temporaryAboveMax = (baseVal + curBuff) > stats.traitMax,
+            temporaryAboveMax = (baseVal + curBuff) > sceneCap,
             error = spendRes.error,
         }
     end
@@ -127,11 +150,18 @@ function Blood.applyPhysicalBuff(state, attrKey, opts)
     local nextSt = spendRes.newState
     nextSt["buff_" .. attrKey] = curBuff + 1
     local eff = baseVal + nextSt["buff_" .. attrKey]
+    local isThreeTurnSpike = eff > sceneCap
+    if isThreeTurnSpike then
+        nextSt["buff_turns_" .. attrKey] = 3
+    else
+        nextSt["buff_turns_" .. attrKey] = 0
+    end
     return {
         ok = true,
         newState = nextSt,
         effectiveAttr = eff,
-        temporaryAboveMax = eff > stats.traitMax,
+        temporaryAboveMax = isThreeTurnSpike,
+        turnsRemaining = nextSt["buff_turns_" .. attrKey],
         error = nil,
     }
 end
@@ -142,6 +172,9 @@ function Blood.clearSceneBuffs(state)
     nextSt.buff_forca = 0
     nextSt.buff_destreza = 0
     nextSt.buff_vigor = 0
+    nextSt.buff_turns_forca = 0
+    nextSt.buff_turns_destreza = 0
+    nextSt.buff_turns_vigor = 0
     nextSt.spentThisTurn = 0
     return nextSt
 end

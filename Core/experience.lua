@@ -1,3 +1,5 @@
+local Generations = require("Data.generations")
+
 local Experience = {}
 
 local function safeNum(val, default)
@@ -16,6 +18,14 @@ local function safeNonNegInt(val, default)
     return math.max(0, safeInt(val, default or 0))
 end
 
+local function isTrue(v)
+    return v == true or v == "true" or v == 1 or v == "1"
+end
+
+local function isFalse(v)
+    return v == false or v == "false" or v == 0 or v == "0"
+end
+
 local VALID_TRAIT_KINDS = {
     attribute = true,
     ability = true,
@@ -26,6 +36,55 @@ local VALID_TRAIT_KINDS = {
     willpower = true,
 }
 
+local function checkCoreCeiling(state, traitKind, field, targetVal)
+    local genNum = state.generation or state.geracao or 13
+    local genStats = Generations.get(genNum)
+
+    if traitKind == "attribute" then
+        if state.cla_id == "nosferatu" and field == "attr_aparencia" and targetVal > 0 then
+            return false, "Nosferatu não pode aumentar Aparência acima de 0 (V20, p. 60)."
+        end
+        local cap = (state.atributo_max_geracao ~= nil) and safeInt(state.atributo_max_geracao, genStats.traitMax) or genStats.traitMax
+        if targetVal > cap then
+            return false, string.format("Teto máximo de Atributo atingido para a geração (%d).", cap)
+        end
+    elseif traitKind == "ability" then
+        local cap = math.max(5, (state.atributo_max_geracao ~= nil) and safeInt(state.atributo_max_geracao, genStats.traitMax) or genStats.traitMax)
+        if targetVal > cap then
+            return false, string.format("Teto máximo de Habilidade atingido (%d).", cap)
+        end
+    elseif traitKind == "discipline" then
+        local isGhoul = isTrue(state.isGhoul) or (state.mortal_sobrenatural_modo == "carnical")
+        local isPureMortal = (isFalse(state.isVampire) or isFalse(state.is_vampire)) and (not isGhoul)
+        if isPureMortal then
+            return false, "Mortal humano sem vitae vampírica não pode adquirir Disciplinas (teto 0)."
+        end
+        local defaultCap = isGhoul and math.max(1, safeNonNegInt(state.carnical_disc_max, 1)) or genStats.discMax
+        local cap = (state.disciplina_max_geracao ~= nil) and safeInt(state.disciplina_max_geracao, defaultCap) or defaultCap
+        if cap <= 0 or targetVal > cap then
+            return false, string.format("Teto máximo de Disciplina atingido (%d).", math.max(0, cap))
+        end
+    elseif traitKind == "secondary_path" then
+        local cap = math.min(5, (state.disciplina_max_geracao ~= nil) and safeInt(state.disciplina_max_geracao, genStats.discMax) or genStats.discMax)
+        if cap <= 0 or targetVal > cap then
+            return false, string.format("Teto máximo de Linha Secundária atingido (%d).", math.max(0, cap))
+        end
+    elseif traitKind == "virtue" then
+        if targetVal > 5 then
+            return false, "Virtudes possuem teto máximo igual a 5 na V20."
+        end
+    elseif traitKind == "morality" then
+        if targetVal > 10 then
+            return false, "Moralidade possui teto máximo igual a 10 na V20."
+        end
+    elseif traitKind == "willpower" then
+        if targetVal > 10 then
+            return false, "Força de Vontade permanente possui teto máximo igual a 10 na V20."
+        end
+    end
+    return true, nil
+end
+
 function Experience.calculateUpgradeCost(traitKind, currentRating, opts)
     opts = type(opts) == "table" and opts or {}
     local cur = safeNonNegInt(currentRating, 0)
@@ -35,8 +94,15 @@ function Experience.calculateUpgradeCost(traitKind, currentRating, opts)
     elseif traitKind == "ability" then
         return (cur == 0) and 3 or (cur * 2)
     elseif traitKind == "discipline" then
-        if cur == 0 then return 10 end
         local cat = opts.costCategory or "fora_cla"
+        local isGhoul = isTrue(opts.isGhoul) or (cat == "carnical_cla" or cat == "carnical_fora")
+        if cur == 0 then
+            return isGhoul and 20 or 10
+        end
+        if isGhoul then
+            if cat == "cla" or cat == "carnical_cla" then return cur * 6 end
+            return cur * 7
+        end
         if cat == "cla" then return cur * 5 end
         if cat == "caitiff" then return cur * 6 end
         return cur * 7
@@ -88,11 +154,27 @@ function Experience.submitUpgrade(state, request, opts)
         cur = 0
     end
 
-    local cost = safeNonNegInt(Experience.calculateUpgradeCost(request.traitKind, cur, { costCategory = request.costCategory }), 0)
+    local hasOverride = isTrue(opts.storytellerOverride)
+    if not hasOverride then
+        local okCeil, ceilErr = checkCoreCeiling(nextSt, request.traitKind, request.field, cur + 1)
+        if not okCeil then
+            return {
+                ok = false,
+                newState = nextSt,
+                auditEntry = nil,
+                error = ceilErr,
+            }
+        end
+    end
+
+    local isGhoul = isTrue(request.isGhoul) or isTrue(nextSt.isGhoul) or (nextSt.mortal_sobrenatural_modo == "carnical")
+    local cost = safeNonNegInt(Experience.calculateUpgradeCost(request.traitKind, cur, {
+        costCategory = request.costCategory,
+        isGhoul = isGhoul,
+    }), 0)
     local xpTotal = safeNonNegInt(nextSt.xp_total, 0)
     local xpSpent = safeNonNegInt(nextSt.xp_gasto, 0)
     local avail = xpTotal - xpSpent
-    local hasOverride = (opts.storytellerOverride == true or opts.storytellerOverride == "true")
 
     if cost > avail and not hasOverride then
         return {

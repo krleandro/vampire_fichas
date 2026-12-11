@@ -146,7 +146,7 @@ assert(gained4.newState.currentBlood == 50 and gained4.added == 3)
 local gainZero = Blood.gain({ name = "[TESTE_E2E] Clara Sangue-Fraco 14", generation = 14, currentBlood = 6, thinBloodUsed = 4 }, 0)
 assert(gainZero.added == 0 and gainZero.newState.thinBloodUsed == 4)
 
--- 5. Blood Buff Físico até traitMax + 1 e limpeza de cena
+-- 5. Blood Buff Físico (V20, p. 268): cena inteira até traitMax + 1, pico de 3 turnos de traitMax + 2 até 10, e bloqueio acima de 10
 local stBuff = {
     name = "[TESTE_E2E] Jack Brujah",
     generation = 13,
@@ -163,34 +163,56 @@ local stBuff = {
 local bInvalid = Blood.applyPhysicalBuff(stBuff, "carisma")
 assert(bInvalid.ok == false and bInvalid.newState.currentBlood == 10, "Atributo Social/Mental não recebe Blood Buff")
 
+-- Até traitMax + 1 (6 na 13ª geração) dura a CENA INTEIRA (temporaryAboveMax == false; V20, p. 268)
 local b1 = Blood.applyPhysicalBuff(stBuff, "forca")
-assert(b1.ok == true and b1.effectiveAttr == 6 and b1.temporaryAboveMax == true and b1.newState.currentBlood == 9)
+assert(b1.ok == true and b1.effectiveAttr == 6 and b1.temporaryAboveMax == false and b1.newState.currentBlood == 9)
 
 -- Mesmo turno na 13ª geração: segundo buff para destreza deve falhar pelo limite por turno
 local bSameTurn = Blood.applyPhysicalBuff(b1.newState, "destreza")
 assert(bSameTurn.ok == false and bSameTurn.newState.currentBlood == 9)
 
+-- Passar 4 turnos sem gastar sangue em Força 6 (<= traitMax + 1) NÃO expira o buff de cena
+local scenePersist = b1.newState
+for _ = 1, 4 do scenePersist = Blood.newTurn(scenePersist) end
+assert(scenePersist.buff_forca == 1, "Buff até traitMax + 1 deve durar toda a cena sem expirar em 3 turnos")
+
+-- No novo turno, pode elevar acima de traitMax + 1 (Força 7..10), marcando temporaryAboveMax == true (dura 3 turnos)
 local b2 = Blood.newTurn(b1.newState)
 local b3 = Blood.applyPhysicalBuff(b2, "forca")
-assert(b3.ok == false and b3.effectiveAttr == 6 and b3.temporaryAboveMax == true and b3.newState.currentBlood == 9, "Não pode ultrapassar traitMax + 1 com Blood Buff")
+assert(b3.ok == true and b3.effectiveAttr == 7 and b3.temporaryAboveMax == true and b3.newState.buff_turns_forca == 3 and b3.newState.currentBlood == 8,
+    "V20 p. 268 permite Blood Buff acima de traitMax + 1 até 10 por 3 turnos")
 
-local bDex = Blood.applyPhysicalBuff(b2, "destreza")
-assert(bDex.ok == true and bDex.effectiveAttr == 4 and bDex.temporaryAboveMax == false and bDex.newState.currentBlood == 8)
+-- Turnos 1 e 2 sem manutenção mantêm o pico 7; no 3º Novo Turno sem gastar sangue, expira APENAS o excedente acima de traitMax + 1 (volta para 6)
+local tAfter1 = Blood.newTurn(b3.newState)
+assert(tAfter1.buff_forca == 2 and tAfter1.buff_turns_forca == 2)
+local tAfter2 = Blood.newTurn(tAfter1)
+assert(tAfter2.buff_forca == 2 and tAfter2.buff_turns_forca == 1)
+local tAfter3 = Blood.newTurn(tAfter2)
+assert(tAfter3.buff_forca == 1 and tAfter3.buff_turns_forca == 0, "Após 3 turnos sem manutenção, apenas o excedente acima de traitMax + 1 expira (volta p/ 6)")
+
+local bDex = Blood.applyPhysicalBuff(tAfter3, "destreza")
+assert(bDex.ok == true and bDex.effectiveAttr == 4 and bDex.temporaryAboveMax == false and bDex.newState.currentBlood == 7)
 
 local cleared = Blood.clearSceneBuffs(bDex.newState)
 assert(cleared.buff_forca == 0 and cleared.buff_destreza == 0 and cleared.buff_vigor == 0 and cleared.spentThisTurn == 0)
-assert(cleared.currentBlood == 8 and cleared.attr_forca == 5)
+assert(cleared.buff_turns_forca == 0 and cleared.buff_turns_destreza == 0 and cleared.buff_turns_vigor == 0)
+assert(cleared.currentBlood == 7 and cleared.attr_forca == 5)
 
--- Escalonamento de Ancião (7ª geração: traitMax = 6 -> Blood Buff até 7)
+-- Escalonamento até o teto absoluto 10 e bloqueio em 11 (V20, p. 268)
 local stElder = {
     name = "[TESTE_E2E] Helena Anciã 7",
-    generation = 7,
+    generation = 7, -- traitMax = 6 -> cena até 7, pico 3 turnos de 8 a 10, perTurn = 4
     currentBlood = 20,
     spentThisTurn = 0,
     attr_vigor = 6,
     buff_vigor = 0,
 }
 local bElder1 = Blood.applyPhysicalBuff(stElder, "vigor")
-assert(bElder1.ok == true and bElder1.effectiveAttr == 7 and bElder1.temporaryAboveMax == true)
+assert(bElder1.ok == true and bElder1.effectiveAttr == 7 and bElder1.temporaryAboveMax == false, "7ª geração (traitMax 6) mantém Vigor 7 pela cena inteira")
 local bElder2 = Blood.applyPhysicalBuff(bElder1.newState, "vigor")
-assert(bElder2.ok == false and bElder2.effectiveAttr == 7 and bElder2.newState.currentBlood == 19)
+assert(bElder2.ok == true and bElder2.effectiveAttr == 8 and bElder2.temporaryAboveMax == true and bElder2.newState.buff_turns_vigor == 3)
+local bElder3 = Blood.applyPhysicalBuff(bElder2.newState, "vigor")
+local bElder4 = Blood.applyPhysicalBuff(bElder3.newState, "vigor")
+assert(bElder4.ok == true and bElder4.effectiveAttr == 10 and bElder4.temporaryAboveMax == true and bElder4.newState.currentBlood == 16)
+local bElderCap = Blood.applyPhysicalBuff(Blood.newTurn(bElder4.newState), "vigor")
+assert(bElderCap.ok == false and bElderCap.effectiveAttr == 10 and bElderCap.newState.currentBlood == 16, "Teto absoluto de Blood Buff na V20 é 10")

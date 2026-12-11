@@ -18,6 +18,33 @@ local function copyState(s)
     return o
 end
 
+local function isTrue(v)
+    return v == true or v == "true" or v == 1 or v == "1"
+end
+
+local TORPOR_DURATION_BY_MORALITY = {
+    [10] = "1 dia",
+    [9]  = "3 dias",
+    [8]  = "1 semana",
+    [7]  = "2 semanas",
+    [6]  = "1 mês",
+    [5]  = "1 ano",
+    [4]  = "1 década",
+    [3]  = "5 décadas",
+    [2]  = "1 século",
+    [1]  = "5 séculos",
+    [0]  = "Milênio+ (Besta)",
+}
+
+function Health.getTorporDuration(moralityScore)
+    local m = tonumber(moralityScore)
+    if m == nil or m ~= m or m == math.huge or m == -math.huge then
+        m = 7
+    end
+    m = math.max(0, math.min(10, math.floor(m)))
+    return TORPOR_DURATION_BY_MORALITY[m] or "2 semanas"
+end
+
 local function buildLevels(hugeSize)
     local levels = {}
     if hugeSize then
@@ -31,7 +58,7 @@ end
 
 function Health.getStatus(state)
     state = state or {}
-    local levels = buildLevels(state.hugeSize == true)
+    local levels = buildLevels(isTrue(state.hugeSize))
     local totalBoxes = #levels
     local agg = math.max(0, math.floor(tonumber(state.aggravated) or 0))
     local let = math.max(0, math.floor(tonumber(state.lethal) or 0))
@@ -62,11 +89,21 @@ function Health.getStatus(state)
         incapacitated = lv.incapacitated
     end
 
+    local finalDeath = isTrue(state.finalDeath) or isTrue(state.morte_final)
+    local inTorpor = (not finalDeath) and (isTrue(state.inTorpor) or isTrue(state.em_torpor))
+    local torporDuration = Health.getTorporDuration(state.morality ~= nil and state.morality or state.moralidade_val)
+
     local torporOrDeath = nil
-    if agg >= totalBoxes then
-        torporOrDeath = state.isVampire and "Morte Final" or "Morte"
-    elseif (agg + let) >= totalBoxes then
-        torporOrDeath = state.isVampire and "Torpor (ou Morte se sem sangue)" or "Agonia Crítica / Morte"
+    if finalDeath then
+        incapacitated = true
+        torporOrDeath = isTrue(state.isVampire) and "Morte Final" or "Morte"
+    elseif inTorpor then
+        incapacitated = true
+        if isTrue(state.isVampire) then
+            torporOrDeath = string.format("Torpor (%s — V20, p. 283)", torporDuration)
+        else
+            torporOrDeath = "Morte"
+        end
     end
 
     return {
@@ -75,6 +112,9 @@ function Health.getStatus(state)
         currentLevelName = currentLevelName,
         penalty = penalty,
         incapacitated = incapacitated,
+        inTorpor = inTorpor,
+        finalDeath = finalDeath,
+        torporDuration = torporDuration,
         torporOrDeath = torporOrDeath,
     }
 end
@@ -87,9 +127,9 @@ function Health.applyDamage(state, amount, damageType, opts)
 
     local isVampire
     if opts.isVampire ~= nil then
-        isVampire = (opts.isVampire == true)
+        isVampire = isTrue(opts.isVampire)
     else
-        isVampire = (nextSt.isVampire == true)
+        isVampire = isTrue(nextSt.isVampire)
     end
 
     if isVampire and opts.isFirearm and not opts.headshot and dtype == "lethal" then
@@ -100,11 +140,13 @@ function Health.applyDamage(state, amount, damageType, opts)
         dmg = math.floor(dmg / 2)
     end
 
-    local levels = buildLevels(nextSt.hugeSize == true)
+    local levels = buildLevels(isTrue(nextSt.hugeSize))
     local cap = #levels
     local agg = math.max(0, math.floor(tonumber(nextSt.aggravated) or 0))
     local let = math.max(0, math.floor(tonumber(nextSt.lethal) or 0))
     local bas = math.max(0, math.floor(tonumber(nextSt.bashing) or 0))
+    local inTorpor = isTrue(nextSt.inTorpor) or isTrue(nextSt.em_torpor)
+    local finalDeath = isTrue(nextSt.finalDeath) or isTrue(nextSt.morte_final)
 
     for _ = 1, dmg do
         if dtype == "aggravated" then
@@ -114,8 +156,17 @@ function Health.applyDamage(state, amount, damageType, opts)
                 bas = bas - 1
                 agg = agg + 1
             elseif let > 0 then
+                -- Já estava Incapacitado com Letal+Agravado (agg+let == cap): converte 1 Letal em Agravado e entra em Torpor (ou morre se mortal)
                 let = let - 1
                 agg = agg + 1
+                if isVampire then
+                    inTorpor = true
+                else
+                    finalDeath = true
+                end
+            else
+                -- Trilha já totalmente preenchida com Agravado (agg == cap): +1 Agravado causa Morte Final / Morte (V20, p. 284)
+                finalDeath = true
             end
         elseif dtype == "lethal" then
             if (agg + let + bas) < cap then
@@ -123,8 +174,13 @@ function Health.applyDamage(state, amount, damageType, opts)
             elseif bas > 0 then
                 bas = bas - 1
                 let = let + 1
-            elseif (agg + let) < cap then
-                let = let + 1
+            else
+                -- Trilha já totalmente preenchida com Letal/Agravado (Incapacitado): +1 Letal causa Torpor (Vampiro) ou Morte (Mortal) (V20, pp. 283-284)
+                if isVampire then
+                    inTorpor = true
+                else
+                    finalDeath = true
+                end
             end
         else -- bashing
             if (agg + let + bas) < cap then
@@ -136,9 +192,16 @@ function Health.applyDamage(state, amount, damageType, opts)
         end
     end
 
+    if finalDeath then
+        inTorpor = false
+    end
     nextSt.aggravated = math.min(cap, agg)
     nextSt.lethal = math.min(cap - nextSt.aggravated, let)
     nextSt.bashing = math.min(cap - nextSt.aggravated - nextSt.lethal, bas)
+    nextSt.inTorpor = inTorpor
+    nextSt.em_torpor = inTorpor
+    nextSt.finalDeath = finalDeath
+    nextSt.morte_final = finalDeath
     return nextSt
 end
 

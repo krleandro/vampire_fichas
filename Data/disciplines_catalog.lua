@@ -23,8 +23,8 @@ Catalog.DISCIPLINES = {
             p(1, "anim_1", "Sussurros Fera", 0, 0, "attr_manipulacao", "hab_empatia_animais", 6, "Dif 6 (mamíferos predadores) a 8", nil, "Comunica-se mentalmente e impõe comandos simples a animais (V20, p. 128)."),
             p(2, "anim_2", "O Chamado", 0, 0, "attr_carisma", "hab_sobrevivencia", 6, "Dif 6; convoca animais da espécie escolhida", nil, "Convoca animais da vizinhança conforme número de sucessos (V20, p. 129)."),
             p(3, "anim_3", "Acalmar a Besta", 0, 0, "attr_manipulacao", "hab_intimidacao", 7, "Dif 7 (ou Empatia p/ tirar do Frenesi)", nil, "Subjuga a Besta em mortais ou retira vampiros do Frenesi (V20, p. 130)."),
-            p(4, "anim_4", "Subjugar o Espírito", 0, 1, "attr_manipulacao", "hab_empatia_animais", 8, "Dif 8 (possui corpo do animal)", nil, "Transfere a consciência vampírica para o corpo de um animal (V20, p. 131)."),
-            p(5, "anim_5", "Expulsar a Besta", 0, 0, "attr_manipulacao", "hab_autocontrole_ref", 8, "Dif 8 ao beirar Frenesi", nil, "Transfere o próprio Frenesi iminente para outro alvo próximo (V20, p. 132)."),
+            p(4, "anim_4", "Subjugar o Espírito", 0, 0, "attr_manipulacao", "hab_empatia_animais", 8, "Dif 8 (possui corpo do animal)", nil, "Transfere a consciência vampírica para o corpo de um animal (V20, p. 131)."),
+            p(5, "anim_5", "Expulsar a Besta", 0, 1, "attr_manipulacao", "hab_autocontrole_ref", 8, "1 FdV; Dif 8 ao beirar Frenesi", nil, "Transfere o próprio Frenesi iminente para outro alvo próximo (V20, p. 132)."),
         },
     },
     auspex = {
@@ -54,7 +54,7 @@ Catalog.DISCIPLINES = {
             p(2, "chim_2", "Fata Morgana", 1, 1, nil, nil, 6, "1 Sangue + 1 FdV; ilusão multissensorial estática", nil, "Cria ilusão completa que afeta todos os sentidos sem causar dano físico (V20, p. 144)."),
             p(3, "chim_3", "Aparição", 1, 0, nil, nil, 6, "+1 Sangue para dar movimento à ilusão", nil, "Concede movimento, som contínuo e comportamento verossímil à ilusão (V20, p. 144)."),
             p(4, "chim_4", "Permanência", 1, 0, nil, nil, 6, "1 Sangue torna a ilusão persistente", nil, "Mantém ilusões de Ignis Fatuus ou Fata Morgana mesmo sem presença do criador (V20, p. 144)."),
-            p(5, "chim_5", "Realidade Horrível", 0, 1, "attr_manipulacao", "hab_labia", 6, "Dif = Percepção + Autocontrole da vítima", nil, "Alucinação psicossomática capaz de ferir diretamente uma vítima (V20, p. 145)."),
+            p(5, "chim_5", "Realidade Horrível", 0, 2, "attr_manipulacao", "hab_labia", 6, "2 FdV; Dif = Percepção + Autocontrole da vítima", nil, "Alucinação psicossomática capaz de ferir diretamente uma vítima (V20, p. 145)."),
         },
     },
     dementation = {
@@ -180,9 +180,9 @@ Catalog.DISCIPLINES = {
     vicissitude = {
         id = "vicissitude", name = "Vicissitude", hasPaths = false,
         powers = {
-            p(1, "vici_1", "Aspecto Maleável", 1, 0, "attr_inteligencia", "hab_medicina", 6, "1 Sangue por parte alterada; Inteligência + Moldar Corpo/Medicina", nil, "Altera feições, voz, altura e tom de pele do próprio corpo (V20, p. 241)."),
-            p(2, "vici_2", "Moldar Carne", 1, 0, "attr_destreza", "hab_medicina", 6, "1 Sangue; esculpe carne e gordura própria ou de terceiros", nil, "Deforma, desloca ou aprimora tecidos moles em si ou num alvo agarrado (V20, p. 242)."),
-            p(3, "vici_3", "Moldar Ossos", 1, 0, "attr_forca", "hab_medicina", 7, "1 Sangue; esculpe ossos em espinhos ou armas (causa Letal sem anestesia)", nil, "Torce, funde e afia estruturas ósseas como armamento ou suplício (V20, p. 242)."),
+            p(1, "vici_1", "Aspecto Maleável", 1, 0, "attr_inteligencia", "hab_oficios", 6, "1 Sangue por parte alterada; Inteligência + Ofícios (Alteração Corporal)", nil, "Altera feições, voz, altura e tom de pele do próprio corpo (V20, p. 241)."),
+            p(2, "vici_2", "Moldar Carne", 1, 0, "attr_destreza", "hab_oficios", 6, "1 Sangue; Destreza + Ofícios (Alteração Corporal)", nil, "Deforma, desloca ou aprimora tecidos moles em si ou num alvo agarrado (V20, p. 242)."),
+            p(3, "vici_3", "Moldar Ossos", 1, 0, "attr_forca", "hab_oficios", 7, "1 Sangue; Força + Ofícios (Alteração Corporal, dif 7)", nil, "Torce, funde e afia estruturas ósseas como armamento ou suplício (V20, p. 242)."),
             p(4, "vici_4", "Forma Horripilante", 2, 0, nil, nil, 6, "2 Sangue: +3 Força, +3 Destreza, +3 Vigor, Aparência 0, Briga +1 dano", { id = "vici_zulo", attrModPhysical = 3 }, "Assume a monstruosa forma guerreira Zulo com +3 em todos os Físicos (V20, p. 243)."),
             p(5, "vici_5", "Forma Sanguínea", 0, 0, nil, nil, 6, "Converte membros ou todo o corpo em vitae senciente imune a estacas/golpes", { id = "vici_bloodform", bloodForm = true }, "Liquefaz o próprio corpo em poça consciente de sangue vampírico (V20, p. 243)."),
         },

@@ -27,6 +27,16 @@ MoralityVirtues.ROTSCHRECK_STIMULI = {
     { label = "Luz solar direta",           diff = 9 },
 }
 
+function MoralityVirtues.getPath(pathId)
+    if type(pathId) ~= "string" or pathId == "" then return nil end
+    for _, p in ipairs(MoralityVirtues.PATHS) do
+        if p.id == pathId then
+            return p
+        end
+    end
+    return nil
+end
+
 function MoralityVirtues.getAuraModifier(score)
     local s = tonumber(score)
     if s == nil or s ~= s then s = 7 end

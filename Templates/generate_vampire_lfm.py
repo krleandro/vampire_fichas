@@ -133,9 +133,13 @@ def build_tab1_creation(clan: dict, accent: str) -> str:
                                 <button name="btnValidarCriacao" align="left" width="150" text="Validar Criação V20" fontSize="11" margins="{{right=8}}">
                                     <event name="onClick">if sheet ~= nil then V20Bridge.validateCreationOnSheet(sheet, nil, nil, nil, false) end</event>
                                 </button>
-                                <button name="btnConcluirCriacao" align="left" width="245" text="Concluir Criação -&gt; Modo Jogo" fontSize="11" fontStyle="bold">
+                                <button name="btnConcluirCriacao" align="left" width="245" text="Concluir Criação -&gt; Modo Jogo" fontSize="11" fontStyle="bold" margins="{{right=14}}">
                                     <event name="onClick">if sheet ~= nil then V20Bridge.validateCreationOnSheet(sheet, nil, nil, nil, true) end</event>
                                 </button>
+                                <label align="left" width="98" text="Antec. Crônica:" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("trailing")}" margins="{{right=4}}"/>
+                                <edit name="edtAntecBaseCronica" align="left" width="36" field="antec_base_cronica" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=10}}"/>
+                                <label align="left" width="102" text="Máx. Ger. (pts):" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("trailing")}" margins="{{right=4}}"/>
+                                <edit name="edtGeracaoMaxCronica" align="left" width="36" field="geracao_max_pts_cronica" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}"/>
                             </layout>
                             <label align="client" field="criacao_resumo_status" wordWrap="true" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("leading")}" margins="{{top=6}}"/>
                         </rectangle>
@@ -194,11 +198,18 @@ def build_tab2_traits(clan: dict, accent: str, is_vampire: bool = True, border: 
                             </layout>"""
         )
 
+    hab_extra_cat_items = lua_str_list(["Talento", "Perícia", "Conhec."])
+    hab_extra_cat_vals = lua_str_list(["talents", "skills", "knowledges"])
+
     def _extra_row_xml(i: int) -> str:
         return f"""                                <layout align="top" height="26" margins="{{bottom=3}}">
-                                    <edit name="edtHabExtraNome{i}" align="left" width="185" field="hab_extra{i}_nome" textPrompt="Habilidade Extra #{i}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=6}}"/>
-                                    <edit name="edtHabExtraVal{i}" align="left" width="40" field="hab_extra{i}_val" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=6}}"/>
-                                    <edit name="edtHabExtraEspec{i}" align="client" field="hab_extra{i}_espec" textPrompt="Especialidade / Categoria" fontColor="{TEXT_MUTED}" fontSize="10"/>
+                                    <button name="btnHabExtraSel{i}" align="left" width="46" text="Rolar" fontSize="9" margins="{{right=4}}" hint="Carregar Habilidade Secundária #{i} no rolador">
+                                        <event name="onClick">if sheet ~= nil then V20Bridge.selectRollTrait(sheet, 'hab', 'hab_extra{i}_val') end</event>
+                                    </button>
+                                    <edit name="edtHabExtraNome{i}" align="left" width="146" field="hab_extra{i}_nome" textPrompt="Hab. Extra #{i}" fontColor="{TEXT_MAIN}" fontSize="11" margins="{{right=4}}"/>
+                                    <comboBox name="cmbHabExtraCat{i}" align="left" width="84" field="hab_extra{i}_cat" items="{hab_extra_cat_items}" values="{hab_extra_cat_vals}" fontColor="{TEXT_MUTED}" fontSize="10" margins="{{right=4}}"/>
+                                    <edit name="edtHabExtraVal{i}" align="left" width="36" field="hab_extra{i}_val" type="number" fontColor="{TEXT_GOLD}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=4}}"/>
+                                    <edit name="edtHabExtraEspec{i}" align="client" field="hab_extra{i}_espec" textPrompt="Especialidade" fontColor="{TEXT_MUTED}" fontSize="10"/>
                                 </layout>"""
 
     clear_buffs_btn = (
@@ -764,8 +775,15 @@ def build_tab7_xp(accent: str, border: str = BORDER_VAMP, extra_top_card: str = 
         "willpower",
     ])
     xp_campo_items, xp_campo_vals = all_xp_upgradable_field_options(is_vampire=is_vampire)
-    xp_cat_items = lua_str_list(["Automático (pela Ficha)", "De Clã (x5)", "Caitiff (x6)", "Fora do Clã (x7)"])
-    xp_cat_vals = lua_str_list(["auto", "cla", "caitiff", "fora_cla"])
+    xp_cat_items = lua_str_list([
+        "Automático (pela Ficha)",
+        "De Clã (x5)",
+        "Caitiff (x6)",
+        "Fora do Clã (x7)",
+        "Carniçal Clã Domitor (20 / x6)",
+        "Carniçal Fora (20 / x7)",
+    ])
+    xp_cat_vals = lua_str_list(["auto", "cla", "caitiff", "fora_cla", "carnical_cla", "carnical_fora"])
 
     return f"""            <tab name="tabExperiencia" title="7. Experiência &amp; Narrador">
                 <scrollBox align="client" padding="{{left=10, right=10, top=10, bottom=10}}">
@@ -939,6 +957,8 @@ def generate_vampire_lfm(clan_id: str) -> str:
         ("cla_id", clan["id"]),
         ("is_vampire", "true"),
         ("modo_ficha", "criacao"),
+        ("antec_base_cronica", "5"),
+        ("geracao_max_pts_cronica", "5"),
         ("geracao_base", "13"),
         ("geracao", "13"),
         ("sangue_atual", "10"),
@@ -959,6 +979,8 @@ def generate_vampire_lfm(clan_id: str) -> str:
         ("dano_contundente", "0"),
         ("dano_letal", "0"),
         ("dano_aggravado", "0"),
+        ("em_torpor", "false"),
+        ("morte_final", "false"),
         ("dano_aplicar_qtd", "1"),
         ("dano_aplicar_tipo", "bashing"),
         ("dano_fonte_solar", "false"),
@@ -1012,6 +1034,7 @@ def generate_vampire_lfm(clan_id: str) -> str:
         ("roll_gastar_fdv", "false"),
         ("roll_usar_fama", "false"),
         ("roll_usar_status", "false"),
+        ("roll_usar_aura", "false"),
         ("roll_ignorar_ferimento", "false"),
         ("xp_total", "0"),
         ("xp_gasto", "0"),
@@ -1059,6 +1082,12 @@ def generate_vampire_lfm(clan_id: str) -> str:
     for _, rows in ABILITIES_BY_COL:
         for hid, _ in rows:
             defaults.append((hid, "0"))
+
+    for i in range(1, 5):
+        defaults.extend([
+            (f"hab_extra{i}_cat", "skills"),
+            (f"hab_extra{i}_val", "0"),
+        ])
 
     for bid, _, _, _ in BACKGROUNDS_LIST:
         defaults.append((f"bg_{bid}", "0"))

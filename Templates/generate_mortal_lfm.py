@@ -111,7 +111,9 @@ def build_mortal_tab1() -> str:
                                 <label align="left" width="85" text="Bônus Moral:" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>
                                 <edit name="edtFreebieMorality" align="left" width="40" field="freebie_morality" type="number" fontColor="{TEXT_MAIN}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=10}}"/>
                                 <label align="left" width="80" text="Bônus FdV:" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>
-                                <edit name="edtFreebieWillpower" align="left" width="40" field="freebie_willpower" type="number" fontColor="{TEXT_MAIN}" fontSize="11" horzTextAlign="{assert_align("center")}"/>
+                                <edit name="edtFreebieWillpower" align="left" width="40" field="freebie_willpower" type="number" fontColor="{TEXT_MAIN}" fontSize="11" horzTextAlign="{assert_align("center")}" margins="{{right=10}}"/>
+                                <label align="left" width="110" text="Bônus Disc (10):" fontColor="{TEXT_MUTED}" fontSize="10" horzTextAlign="{assert_align("leading")}"/>
+                                <edit name="edtFreebieDisciplines" align="left" width="40" field="freebie_disciplines" type="number" fontColor="{TEXT_MAIN}" fontSize="11" horzTextAlign="{assert_align("center")}"/>
                             </layout>
                             <layout align="top" height="32" margins="{{top=8}}">
                                 <button name="btnValidarCriacao" align="left" width="160" text="Validar Criação Mortal" fontSize="11" margins="{{right=8}}">
@@ -290,6 +292,8 @@ def generate_mortal_lfm() -> str:
         ("dano_contundente", "0"),
         ("dano_letal", "0"),
         ("dano_aggravado", "0"),
+        ("morte_final", "false"),
+        ("freebie_disciplines", "0"),
         ("dano_aplicar_qtd", "1"),
         ("dano_aplicar_tipo", "bashing"),
         ("cura_tipo", "bashing"),
@@ -303,6 +307,7 @@ def generate_mortal_lfm() -> str:
         ("roll_gastar_fdv", "false"),
         ("roll_usar_fama", "false"),
         ("roll_usar_status", "false"),
+        ("roll_usar_aura", "false"),
         ("roll_ignorar_ferimento", "false"),
         ("xp_total", "0"),
         ("xp_gasto", "0"),
@@ -336,6 +341,12 @@ def generate_mortal_lfm() -> str:
     for _, rows in ABILITIES_BY_COL:
         for hid, _ in rows:
             defaults.append((hid, "0"))
+
+    for i in range(1, 5):
+        defaults.extend([
+            (f"hab_extra{i}_cat", "skills"),
+            (f"hab_extra{i}_val", "0"),
+        ])
 
     for bid, _, vamp_only, _ in BACKGROUNDS_LIST:
         if not (vamp_only and bid in ("generation", "rituals")):

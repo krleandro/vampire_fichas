@@ -218,6 +218,41 @@ def build_multi_assembled_xml(mod_path: str, lfm_entries: list[str], rpk_filenam
     return assembled_xml
 
 
+def load_sdk_assets() -> tuple[bytes, dict[str, bytes]]:
+    """Carrega _rdkCompiledLang.cln e sdk/* do diretório de referência ou do .rpk/.rdk existente em dist/."""
+    if os.path.isdir(REF_SDK_DIR) and os.path.isfile(REF_CLN):
+        with open(REF_CLN, "rb") as f_cln:
+            cln_bytes = f_cln.read()
+        sdk_files: dict[str, bytes] = {}
+        for item in sorted(os.listdir(REF_SDK_DIR)):
+            s = os.path.join(REF_SDK_DIR, item)
+            if os.path.isfile(s):
+                with open(s, "rb") as fs:
+                    sdk_files[f"sdk/{item}"] = fs.read()
+        if "sdk/rrpgGUI.lua" in sdk_files and "sdk/rrpgObjs.lua" in sdk_files:
+            return cln_bytes, sdk_files
+
+    for candidate_pkg in (
+        os.path.join(ROOT, "dist", "Vampiro_V20_Suite.rpk"),
+        os.path.join(ROOT, "dist", "Vampiro_V20_Suite.rdk"),
+    ):
+        if os.path.isfile(candidate_pkg):
+            with zipfile.ZipFile(candidate_pkg, "r") as zf:
+                names = set(zf.namelist())
+                if "_rdkCompiledLang.cln" in names and "sdk/rrpgGUI.lua" in names and "sdk/rrpgObjs.lua" in names:
+                    cln_bytes = zf.read("_rdkCompiledLang.cln")
+                    sdk_files = {
+                        n: zf.read(n)
+                        for n in sorted(names)
+                        if n.startswith("sdk/") and not n.endswith("/")
+                    }
+                    return cln_bytes, sdk_files
+
+    raise FileNotFoundError(
+        f"Assets do SDK 3.7b (_rdkCompiledLang.cln e sdk/*) não encontrados em {REF_SDK_DIR} nem em dist/Vampiro_V20_Suite.rpk"
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Compila e empacota a suíte Vampiro: A Máscara V20 para o RRPG Firecast (SDK 3.7b)."
@@ -249,14 +284,11 @@ def main(argv: list[str] | None = None) -> None:
             check=True,
         )
 
-    if not os.path.exists(REF_CLN):
-        raise FileNotFoundError(f"_rdkCompiledLang.cln não encontrado em {REF_CLN}")
+    cln_bytes, sdk_files = load_sdk_assets()
 
     # PF-4: Auditar métodos :setXxx( contra a concatenação de AMBOS sdk/rrpgGUI.lua E sdk/rrpgObjs.lua
-    with open(os.path.join(REF_SDK_DIR, "rrpgGUI.lua"), "r", encoding="utf-8", errors="ignore") as f:
-        gui_sdk = f.read()
-    with open(os.path.join(REF_SDK_DIR, "rrpgObjs.lua"), "r", encoding="utf-8", errors="ignore") as f:
-        objs_sdk = f.read()
+    gui_sdk = sdk_files["sdk/rrpgGUI.lua"].decode("utf-8", errors="ignore")
+    objs_sdk = sdk_files["sdk/rrpgObjs.lua"].decode("utf-8", errors="ignore")
     sdk_methods_ref = gui_sdk + "\n" + objs_sdk
 
     for lua_src in sorted(
@@ -306,7 +338,7 @@ def main(argv: list[str] | None = None) -> None:
 
     with zipfile.ZipFile(out_rpk, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("module.xml", assembled_xml)
-        zf.write(REF_CLN, "_rdkCompiledLang.cln")
+        zf.writestr("_rdkCompiledLang.cln", cln_bytes)
         zf.write(os.path.join(ROOT, "v20_shim.dlua"), "v20_shim.dlua")
         zf.write(os.path.join(ROOT, "v20_loader.lua"), "v20_loader.lua")
         for rel_entry, lua_txt in packaged_modules.items():
@@ -314,10 +346,8 @@ def main(argv: list[str] | None = None) -> None:
         for rel, lua_txt in compiled_map.items():
             zf.write(os.path.join(ROOT, rel), rel)
             zf.writestr(rel + ".lua", lua_txt)
-        for item in sorted(os.listdir(REF_SDK_DIR)):
-            s = os.path.join(REF_SDK_DIR, item)
-            if os.path.isfile(s):
-                zf.write(s, f"sdk/{item}")
+        for sdk_entry, blob in sorted(sdk_files.items()):
+            zf.writestr(sdk_entry, blob)
 
     shutil.copy2(out_rpk, out_rdk)
     print(f"[OK] Gerado {out_rpk} e {out_rdk} ({len(LFM_ENTRIES)} modelos de ficha)")

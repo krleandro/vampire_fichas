@@ -747,8 +747,10 @@ local neonateCreation = {
     modo_ficha = "criacao",
     -- Físicos: base 7 + 1 bônus = 8 (4+3+4 = 11 pontos totais -> 11 - 3 = 8 acima da base)
     attr_forca = 4,
+    spec_attr_forca = "Bruta",
     attr_destreza = 3,
     attr_vigor = 4,
+    spec_attr_vigor = "Incansável",
     -- Sociais: base 3 (2+2+2 -> 3 acima da base)
     attr_carisma = 2,
     attr_manipulacao = 2,
@@ -759,6 +761,7 @@ local neonateCreation = {
     attr_raciocinio = 3,
     -- Talentos: base 13 + 2 bônus = 15 (hab_briga elevada de 3 p/ 4 via bônus!)
     hab_briga = 4,
+    spec_hab_briga = "Boxe de Rua",
     hab_prontidao = 3,
     hab_esportes = 3,
     hab_intimidacao = 3,
@@ -1129,7 +1132,7 @@ local nosfCreation = {
     is_vampire = true,
     modo_ficha = "criacao",
     -- Físicos: 7 (4+2+4 -> 3+1+3 = 7)
-    attr_forca = 4, attr_destreza = 2, attr_vigor = 4,
+    attr_forca = 4, spec_attr_forca = "Garras", attr_destreza = 2, attr_vigor = 4, spec_attr_vigor = "Esgotos",
     -- Mentais: 5 (3+3+2 -> 2+2+1 = 5)
     attr_percepcao = 3, attr_inteligencia = 3, attr_raciocinio = 2,
     -- Sociais Nosferatu (base gratuita = 2, Aparência = 0): Carisma 3 + Manipulação 2 + Aparência 0 -> (3-1)+(2-1)+0 = 3!
@@ -1146,9 +1149,10 @@ local nosfCreation = {
     bg_contacts = 2, bg_herd = 2, bg_resources = 1,
     -- Virtudes: 7 (3+3+4 -> 2+2+3 = 7)
     virtude1_val = 3, virtude2_val = 3, virtude3_val = 4,
-    -- 1 ponto bônus de disciplina (7) + 8 FdV (8) = 15
-    freebie_disciplines = 1, freebie_willpower = 8,
-    sangue_atual = 10, fdv_perm = 6, fdv_temp = 6,
+    -- 1 ponto bônus de disciplina (7) + 6 FdV (6) + 2 Moralidade (2) = 15
+    freebie_disciplines = 1, freebie_willpower = 6, freebie_morality = 2,
+    moralidade_val = 8,
+    sangue_atual = 10, fdv_perm = 10, fdv_temp = 6,
 }
 local nosfOk = Bridge.validateCreationOnSheet(nosfCreation, nil, mockFirecast, mockDialogs, false)
 assert(nosfOk.valid == true, "Criação Nosferatu 7/5/3 com Aparência 0 deve ser válida: " .. table.concat(nosfOk.errors or {}, "; "))
@@ -1486,7 +1490,7 @@ local tremereCreation = {
     is_vampire = true,
     modo_ficha = "criacao",
     -- Mentais: 7 (4+4+2 -> 3+3+1 = 7)
-    attr_percepcao = 4, attr_inteligencia = 4, attr_raciocinio = 2,
+    attr_percepcao = 4, spec_attr_percepcao = "Auras", attr_inteligencia = 4, spec_attr_inteligencia = "Hermetismo", attr_raciocinio = 2,
     -- Sociais: 5 (3+3+2 -> 2+2+1 = 5)
     attr_carisma = 3, attr_manipulacao = 3, attr_aparencia = 2,
     -- Físicos: 3 (2+2+2 -> 1+1+1 = 3)
@@ -1506,8 +1510,9 @@ local tremereCreation = {
     -- Antecedentes = 5
     bg_mentor = 2, bg_resources = 2, bg_rituals = 1,
     -- Virtudes = 7 (3+4+3 -> 2+3+2 = 7)
-    virtude1_val = 3, virtude2_val = 4, virtude3_val = 3,
-    -- 15 pontos de bônus gastos em Força de Vontade/Antecedentes? 15 em FdV/Moralidade -> vamos gastar 5 FdV (5) + 3 Antec extras? Não: 5 FdV = 5 restantes 10 (permitido <= 15, ou exato 7 Disc + 8 FdV abaixo!)
+    virtude1_val = 3, virtude2_val = 4, spec_virtude2 = "Frieza", virtude3_val = 3,
+    moralidade_val = 7,
+    fdv_perm = 8,
     freebie_disciplines = 0,
     freebie_willpower = 5,
 }
@@ -1531,6 +1536,7 @@ tremereCreation.bm_sec2_path_id = "lure_of_flames"
 tremereCreation.bm_sec2_nivel = 1
 tremereCreation.freebie_disciplines = 2
 tremereCreation.freebie_willpower = 1
+tremereCreation.fdv_perm = 4
 local trDupCreation = Bridge.validateCreationOnSheet(tremereCreation, nil, mockFirecast, mockDialogs, false)
 assert(trDupCreation.valid == false, "Linha Secundária duplicada entre bm_sec1 e bm_sec2 deve ser rejeitada na criação!")
 
@@ -1827,6 +1833,128 @@ assert(sentMessages[#sentMessages]:find("Sedutor das Chamas") ~= nil,
     "activateDisciplineSlot(3) deve rolar Sedutor das Chamas: " .. tostring(sentMessages[#sentMessages]))
 assert(sentMessages[#sentMessages]:find("Falha Crítica Taumatúrgica") ~= nil,
     "activateDisciplineSlot(3) em Taumaturgia deve preservar o alerta de Falha Crítica Taumatúrgica (-1 FdV Perm): " .. tostring(sentMessages[#sentMessages]))
+assert(thauCohesion.fdv_perm == 6 and thauCohesion.fdv_temp == 6,
+    "Botch Taumatúrgico deve descontar 1 ponto de fdv_perm (7 -> 6) e ajustar fdv_temp (V20, p. 212)")
+assert((thauCohesion.auditoria_xp_log or ""):find("Falha Crítica Taumatúrgica") ~= nil,
+    "Perda permanente de FdV por botch taumatúrgico deve ser registrada em logAudit")
+
+-- 2.31 Fidelidade Mecânica v1.0.4: FdV Atual vs Perm, Usar Aura, Sincronia Trilha <-> Virtudes, Torpor/Cura Auto, Pico 3 Turnos Blood Buff, Criação Estrita e Carniçal
+local fidelitySheet = {
+    nome = "[TESTE_E2E] Fidelidade V20",
+    cla_id = "toreador",
+    is_vampire = true,
+    geracao_base = 13,
+    sangue_atual = 10,
+    fdv_perm = 7,
+    fdv_temp = 3,
+    attr_forca = 5,
+    attr_carisma = 3,
+    hab_labia = 2,
+    moralidade_tipo = "humanidade",
+    moralidade_val = 10, -- Aura Radiante (-2 dif Social)
+    virtude1_tipo = "consciencia",
+    virtude1_val = 5,
+    virtude2_tipo = "autocontrole",
+    virtude2_val = 5,
+    virtude3_val = 3,
+}
+Bridge.syncDerivedFields(fidelitySheet)
+
+-- (a) attr_fdv_temp_ref rola fdv_temp (3d10), enquanto attr_fdv_ref rola fdv_perm (7d10)
+nextFaces = { 8, 7, 2 }
+Bridge.rollFromSheet(fidelitySheet, { attrId = "attr_fdv_temp_ref", difficulty = 6 }, captureFirecast, mockDialogs)
+assert(lastRolledExpr == "3d10", "attr_fdv_temp_ref deve rolar fdv_temp (3d10), obteve: " .. tostring(lastRolledExpr))
+nextFaces = { 8, 7, 6, 5, 4, 3, 2 }
+Bridge.rollFromSheet(fidelitySheet, { attrId = "attr_fdv_ref", difficulty = 6 }, captureFirecast, mockDialogs)
+assert(lastRolledExpr == "7d10", "attr_fdv_ref deve rolar fdv_perm (7d10), obteve: " .. tostring(lastRolledExpr))
+
+-- (b) Usar Aura (roll_usar_aura / useAura) aplica aura_mod_dif (-2 em Moralidade 10) em testes Sociais, mas não em Físicos
+sentMessages = {}
+nextFaces = { 5, 4, 3, 2, 2 }
+Bridge.rollFromSheet(fidelitySheet, { attrId = "attr_carisma", habId = "hab_labia", difficulty = 6, useAura = true }, captureFirecast, mockDialogs)
+assert(sentMessages[#sentMessages]:find("Dif 4") ~= nil, "Moralidade 10 com useAura=true deve reduzir dif Social 6 -> 4: " .. tostring(sentMessages[#sentMessages]))
+sentMessages = {}
+nextFaces = { 6, 5, 4, 3, 2 }
+Bridge.rollFromSheet(fidelitySheet, { attrId = "attr_forca", difficulty = 6, useAura = true }, captureFirecast, mockDialogs)
+assert(sentMessages[#sentMessages]:find("Dif 6") ~= nil, "useAura não deve alterar dificuldade de atributo Físico")
+
+-- (c) Trocar moralidade_tipo sincroniza virtude1_tipo e virtude2_tipo automaticamente
+fidelitySheet.moralidade_tipo = "metamorfose"
+Bridge.syncDerivedFields(fidelitySheet)
+assert(fidelitySheet.virtude1_tipo == "conviccao" and fidelitySheet.virtude2_tipo == "instinto",
+    "Selecionar Trilha da Metamorfose deve sincronizar Convicção + Instinto")
+
+-- (d) Vitalidade na Bridge: 7 Letais = Incapacitado (em_torpor = false); +1 Letal = em_torpor = true; healDamage('auto') cura Letal quando Contundente == 0
+fidelitySheet.dano_letal = 0
+Bridge.applyDamage(fidelitySheet, 7, "lethal", {}, captureFirecast, mockDialogs)
+assert(fidelitySheet.incapacitado == true and fidelitySheet.em_torpor == false and fidelitySheet.vitalidade_alerta == "")
+Bridge.applyDamage(fidelitySheet, 1, "lethal", {}, captureFirecast, mockDialogs)
+assert(fidelitySheet.em_torpor == true and tostring(fidelitySheet.vitalidade_alerta):find("Torpor") ~= nil)
+local autoHeal = Bridge.healDamage(fidelitySheet, "auto", {}, captureFirecast, mockDialogs)
+assert(autoHeal.ok == true and fidelitySheet.dano_letal == 6, "healDamage('auto') deve curar Letal quando Contundente for 0")
+
+-- (e) Blood Buff na Bridge: Força 5 -> 6 (cena) -> novo turno -> 6 -> 7 (pico 3 turnos) -> 3x newTurn expira para 6
+fidelitySheet.em_torpor = false
+fidelitySheet.sangue_atual = 10
+Bridge.newTurn(fidelitySheet, captureFirecast, mockDialogs)
+local bb6 = Bridge.applyBloodBuff(fidelitySheet, "forca", captureFirecast, mockDialogs)
+assert(bb6.ok == true and fidelitySheet.buff_forca == 1)
+Bridge.newTurn(fidelitySheet, captureFirecast, mockDialogs)
+local bb7 = Bridge.applyBloodBuff(fidelitySheet, "forca", captureFirecast, mockDialogs)
+assert(bb7.ok == true and fidelitySheet.buff_forca == 2 and fidelitySheet.buff_turns_forca == 3)
+Bridge.newTurn(fidelitySheet, captureFirecast, mockDialogs)
+Bridge.newTurn(fidelitySheet, captureFirecast, mockDialogs)
+assert(fidelitySheet.buff_forca == 2 and fidelitySheet.buff_turns_forca == 1)
+Bridge.newTurn(fidelitySheet, captureFirecast, mockDialogs)
+assert(fidelitySheet.buff_forca == 1 and fidelitySheet.buff_turns_forca == 0, "3º newTurn deve expirar pico 7 -> 6 mantendo buff de cena")
+
+-- (f) Habilidade Secundária (hab_extra1) rolável e contabilizada na criação + Carniçal com Bônus Disc (10) e XP (20 / x6 / x7)
+local ghoulFull = {
+    nome = "[TESTE_E2E] Carniçal Completo",
+    is_vampire = false,
+    modo_ficha = "criacao",
+    mortal_perfil = "padrao_643",
+    mortal_sobrenatural_modo = "carnical",
+    carnical_disc_max = 2,
+    -- 6 / 4 / 3
+    attr_forca = 3, attr_destreza = 3, attr_vigor = 3,
+    attr_percepcao = 3, attr_inteligencia = 2, attr_raciocinio = 2,
+    attr_carisma = 2, attr_manipulacao = 2, attr_aparencia = 2,
+    -- 11 / 7 / 4 (incluindo 2 pontos em hab_extra1_val categorizada como 'skills'!)
+    hab_prontidao = 3, hab_esportes = 3, hab_briga = 3, hab_manha = 2,
+    hab_armas_fogo = 3, hab_conducao = 2,
+    hab_extra1_nome = "Armeiro", hab_extra1_cat = "skills", hab_extra1_val = 2,
+    hab_investigacao = 2, hab_direito = 2,
+    -- Potência 1 gratuita + Dominação 1 inicial + Fortitude 1 comprada por 10 Bônus!
+    disc_slot1_id = "potence",   disc_slot1_nivel = 1,
+    disc_slot2_id = "dominate",  disc_slot2_nivel = 1,
+    disc_slot3_id = "fortitude", disc_slot3_nivel = 1,
+    bg_resources = 3, bg_allies = 2,
+    virtude1_val = 3, virtude2_val = 3, virtude3_val = 4,
+    moralidade_val = 7, -- 3+3 + 1 bônus = 7
+    fdv_perm = 8,       -- 4 + 4 bônus = 8 (10 disc + 1 moral + 4 fdv + 6 atrib/hab? 10 + 1 + 4 = 15 de 21 bônus)
+    freebie_disciplines = 1,
+    freebie_morality = 1,
+    freebie_willpower = 4,
+    xp_total = 40,
+    xp_gasto = 0,
+    xp_exige_aprovacao = false,
+}
+local ghoulVal = Bridge.validateCreationOnSheet(ghoulFull, nil, captureFirecast, mockDialogs, true)
+assert(ghoulVal.valid == true and ghoulVal.freebiesSpent == 15,
+    "Criação de Carniçal com hab_extra1 e Bônus Disc (10 pts) deve ser válida: " .. table.concat(ghoulVal.errors or {}, "; "))
+
+nextFaces = { 8, 7, 6, 5, 4 }
+local secHabRoll = Bridge.rollFromSheet(ghoulFull, { attrId = "attr_destreza", habId = "hab_extra1_val", difficulty = 6 }, captureFirecast, mockDialogs)
+assert(secHabRoll.ok == true and lastRolledExpr == "5d10", "hab_extra1_val (2) + Destreza (3) deve rolar 5d10")
+
+-- Compra de XP de Carniçal: Dominação 1->2 (Clã do Domitor = 6 XP) e Auspícios 0->1 (Nova Disciplina Ghoul = 20 XP)
+local gXp1 = Bridge.submitOrApproveXP(ghoulFull, "submit", { field = "disc_slot2_nivel", costCategory = "carnical_cla" }, nil, captureFirecast, mockDialogs)
+assert(gXp1.ok == true and ghoulFull.disc_slot2_nivel == 2 and ghoulFull.xp_gasto == 6, "Carniçal Clã Domitor 1->2 deve custar 6 XP")
+ghoulFull.disc_slot4_id = "auspex"
+ghoulFull.disc_slot4_nivel = 0
+local gXp2 = Bridge.submitOrApproveXP(ghoulFull, "submit", { field = "disc_slot4_nivel", costCategory = "carnical_fora" }, nil, captureFirecast, mockDialogs)
+assert(gXp2.ok == true and ghoulFull.disc_slot4_nivel == 1 and ghoulFull.xp_gasto == 26, "Nova Disciplina de Carniçal deve custar 20 XP (6+20=26)")
 ''' )
         run_lua_file(lua_probe)
     finally:
@@ -1902,6 +2030,19 @@ assert(sentMessages[#sentMessages]:find("Falha Crítica Taumatúrgica") ~= nil,
         dl_15_blob = "\n".join(el.attrib.get("fields", "") for el in root_15.findall("dataLink"))
         for c_fld in req_combat_dl_fields:
             assert f"'{c_fld}'" in dl_15_blob, f"Campo '{c_fld}' ausente nos <dataLink> raiz de {rel_15}"
+        assert "'roll_usar_aura'" in dl_15_blob, f"Campo 'roll_usar_aura' ausente nos <dataLink> de {rel_15}"
+        assert "chkRollUsarAura" in names_15, f"Controle 'chkRollUsarAura' ausente em {rel_15}"
+        assert "cmbHabExtraCat1" in names_15 and "cmbHabExtraCat4" in names_15, f"Seletor de categoria de Hab. Secundária ausente em {rel_15}"
+        footer_attr_combos = [el for el in root_15.iter("comboBox") if el.attrib.get("field") == "roll_attr_id"]
+        assert len(footer_attr_combos) == 1 and "'attr_fdv_temp_ref'" in footer_attr_combos[0].attrib.get("values", ""), (
+            f"attr_fdv_temp_ref ausente no rolador de rodapé de {rel_15}"
+        )
+        if rel_15 != "Sheets/frmMortal.lfm":
+            assert "'em_torpor'" in dl_15_blob and "chkEmTorpor" in names_15, f"Controle/campo em_torpor ausente em {rel_15}"
+        else:
+            assert "edtFreebieDisciplines" in names_15 and "'freebie_disciplines'" in dl_15_blob, (
+                "edtFreebieDisciplines (Bônus Disc Carniçal) ausente em Sheets/frmMortal.lfm"
+            )
 
         # 2.5. Responsividade Widescreen (max-width 1180px + colunas 1/3 simétricas em todas as abas — v1.0.3)
         req_resp_ctrls = [

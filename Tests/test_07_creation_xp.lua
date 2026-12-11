@@ -259,4 +259,100 @@ local floatCreation = V20.Creation.validate({
 })
 assert(floatCreation.valid == false and math.type(floatCreation.freebiesSpent) == "integer")
 
+-- 6. Fidelidade V20 na Criação: Moralidade/FdV derivadas, Especialidades 4+, Disciplinas de Clã, Teto de Geração e Perfil Carniçal (V20, pp. 80, 96, 114, 499-500)
+local strictBase = {
+    nome = "[TESTE_E2E] Neófito Estrito",
+    profile = "vampire_neonate",
+    cla_id = "brujah",
+    attrGroups = { 7, 5, 3 },
+    abilityGroups = { 13, 9, 5 },
+    maxBaseAbility = 3,
+    baseDisciplines = 3,
+    baseBackgrounds = 5,
+    baseVirtues = 7,
+    expectedBaseMorality = 7,
+    moralityVal = 7,
+    expectedBaseWillpower = 3,
+    willpowerPerm = 3,
+    generationDots = 5,
+    maxGenerationDots = 5,
+    missingSpecialties = {},
+    outOfClanBaseDisciplines = 0,
+}
+assert(V20.Creation.validate(strictBase).valid == true)
+
+-- Moralidade inflada sem Pontos de Bônus deve reprovar
+strictBase.moralityVal = 9
+assert(V20.Creation.validate(strictBase).valid == false, "Moralidade acima de Virtude1+Virtude2+Bônus deve reprovar")
+strictBase.freebiePurchases = { morality = 2 }
+assert(V20.Creation.validate(strictBase).valid == true)
+strictBase.moralityVal = 7
+strictBase.freebiePurchases = {}
+
+-- FdV Permanente inflada sem Pontos de Bônus deve reprovar
+strictBase.willpowerPerm = 6
+assert(V20.Creation.validate(strictBase).valid == false, "FdV Permanente acima de Coragem+Bônus deve reprovar")
+strictBase.willpowerPerm = 3
+
+-- Característica 4+ sem Especialidade preenchida deve reprovar (V20, p. 96)
+strictBase.missingSpecialties = { "Força (4)", "Briga (4)" }
+local cvNoSpec = V20.Creation.validate(strictBase)
+assert(cvNoSpec.valid == false and table.concat(cvNoSpec.errors, " "):find("Especialidade") ~= nil)
+strictBase.missingSpecialties = {}
+
+-- Disciplina inicial fora do clã sem compra por Bônus deve reprovar (V20, p. 80)
+strictBase.outOfClanBaseDisciplines = 1
+assert(V20.Creation.validate(strictBase).valid == false, "Disciplina base fora do clã deve reprovar na criação")
+strictBase.outOfClanBaseDisciplines = 0
+
+-- Teto de Geração inicial (padrão livro = 5 pts -> 8ª Geração; configurável p/ crônica)
+strictBase.generationDots = 6
+assert(V20.Creation.validate(strictBase).valid == false, "Mais de 5 pontos em Geração viola o padrão do livro V20 p. 114")
+strictBase.generationDots = 3
+strictBase.targetBackgrounds = 7
+strictBase.baseBackgrounds = 7
+assert(V20.Creation.validate(strictBase).valid == true, "Narrador deve poder ajustar targetBackgrounds da crônica")
+
+-- Perfil Carniçal V20 (p. 499): 6/4/3, 11/7/4, 1 ponto base de Disciplina (além de Potência 1 gratuita), 21 Bônus, Disciplina extra custa 10 Bônus
+local ghoulCreate = {
+    nome = "[TESTE_E2E] Renfield Carniçal",
+    profile = "ghoul_standard_643",
+    attrGroups = { 6, 4, 3 },
+    abilityGroups = { 11, 7, 4 },
+    maxBaseAbility = 3,
+    baseDisciplines = 1,
+    baseBackgrounds = 5,
+    baseVirtues = 7,
+    freebiePurchases = {
+        disciplines = 2, -- 2 * 10 = 20 pts de Bônus!
+        willpower = 1,   -- +1 = 21 pts de Bônus!
+    },
+}
+local cvGhoul = V20.Creation.validate(ghoulCreate)
+assert(cvGhoul.valid == true and cvGhoul.freebiesSpent == 21 and cvGhoul.freebiesRemaining == 0,
+    "Carniçal deve pagar 10 Pontos de Bônus por ponto extra de Disciplina (V20, p. 499)")
+ghoulCreate.freebiePurchases.willpower = 2 -- 22 > 21
+assert(V20.Creation.validate(ghoulCreate).valid == false)
+
+-- 7. Custos de XP de Carniçal (V20, p. 500: Nova 20, Clã Domitor x6, Fora x7) e Tetos V20 em Experience.submitUpgrade
+assert(V20.Experience.calculateUpgradeCost("discipline", 0, { isGhoul = true, costCategory = "cla" }) == 20)
+assert(V20.Experience.calculateUpgradeCost("discipline", 0, { costCategory = "carnical_fora" }) == 20)
+assert(V20.Experience.calculateUpgradeCost("discipline", 1, { isGhoul = true, costCategory = "cla" }) == 6)
+assert(V20.Experience.calculateUpgradeCost("discipline", 2, { costCategory = "carnical_cla" }) == 12)
+assert(V20.Experience.calculateUpgradeCost("discipline", 2, { isGhoul = true, costCategory = "fora_cla" }) == 14)
+
+-- Tetos V20 em Experience.submitUpgrade (Geração 13 -> Atributo máx 5; Virtude máx 5; FdV/Moralidade máx 10; 15ª Ger -> Disc máx 3)
+local capState13 = { nome = "[TESTE_E2E] Teto 13", generation = 13, xp_total = 100, xp_gasto = 0, xp_exige_aprovacao = false, attr_forca = 5, virtude1_val = 5, fdv_perm = 10, moralidade_val = 10 }
+assert(V20.Experience.submitUpgrade(capState13, { traitKind = "attribute", field = "attr_forca" }, {}).ok == false, "13ª geração não pode passar de Atributo 5 por XP")
+assert(V20.Experience.submitUpgrade(capState13, { traitKind = "virtue", field = "virtude1_val" }, {}).ok == false, "Virtude não pode passar de 5")
+assert(V20.Experience.submitUpgrade(capState13, { traitKind = "willpower", field = "fdv_perm" }, {}).ok == false, "FdV permanente não pode passar de 10")
+assert(V20.Experience.submitUpgrade(capState13, { traitKind = "morality", field = "moralidade_val" }, {}).ok == false, "Moralidade não pode passar de 10")
+
+local capElder7 = { nome = "[TESTE_E2E] Ancião 7", generation = 7, xp_total = 100, xp_gasto = 0, xp_exige_aprovacao = false, attr_forca = 5 }
+local upElder7 = V20.Experience.submitUpgrade(capElder7, { traitKind = "attribute", field = "attr_forca" }, {})
+assert(upElder7.ok == true and upElder7.newState.attr_forca == 6, "7ª geração (traitMax 6) deve poder comprar Atributo 6 com 20 XP")
+
+local capThin15 = { nome = "[TESTE_E2E] Sangue-Fraco 15", generation = 15, xp_total = 100, xp_gasto = 0, xp_exige_aprovacao = false, disc_potence = 3 }
+assert(V20.Experience.submitUpgrade(capThin15, { traitKind = "discipline", field = "disc_potence" }, {}).ok == false, "15ª geração tem teto de Disciplina igual a 3")
+
 
